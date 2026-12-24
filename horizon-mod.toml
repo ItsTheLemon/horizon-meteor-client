@@ -1,0 +1,2277 @@
+id = "meteor_client"
+name = "Meteor Client"
+version = "26.3.55-horizon.1"
+authors = ["MineGame159, squidoodly, seasnail (original)", "ItsTheLemon (Horizon port)"]
+license = "GPL-3.0"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
+description = "A utility mod with a module menu, HUD editor, ESP, Xray, chat tools and many more modules. Unofficial Horizon port of Meteor Client by MeteorDevelopment, https://github.com/MeteorDevelopment/meteor-client."
+credits = "Original mod: Meteor Client by MeteorDevelopment, https://github.com/MeteorDevelopment/meteor-client"
+homepage = "https://github.com/ItsTheLemon/horizon-meteor-client"
+
+[dependencies]
+baritone = { version = "^1.15", optional = true }
+
+# A native mod: Rust in src/.
+[native]
+game = "26.4.1"
+horizon = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
+mixins = "4b21053b491513f3991272cca1898e39889de06c"
+http = true
+
+[[native.mixin]]
+id = "tab_remote"
+target = "horizon_client::game::remote::Game<'_>::remote_tab_players"
+kind = "RETURN"
+helper = "src/mixin/render/tab_remote.rs"
+bindings = [{ name = "value", ty = "Option<(Vec<horizon_client::tab_list::TabPlayer>, bool, Vec<u128>)>", value = "$value" }]
+
+[[native.mixin]]
+id = "tab_local"
+target = "horizon_client::game::scoreboard::local_tab_players"
+kind = "RETURN"
+helper = "src/mixin/render/tab_local.rs"
+bindings = [{ name = "value", ty = "Vec<TabPlayer>", value = "$value" }]
+
+[[native.mixin]]
+id = "freecam_aim"
+target = "horizon_client::game::Game<'_>::aim"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/freecam_aim.rs"
+
+[[native.mixin]]
+id = "freecam_hand"
+target = "horizon_client::game::frame_geometry::Game<'_>::hand_geometry"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.sway.to_world(a, &self.view)"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/freecam_hand.rs"
+bindings = [{ name = "value", ty = "glam::Mat4", value = "$value" }]
+
+# The game's own MultiPlayerGameMode functions for BlockUtils and SwingMode (see src/interact.rs).
+[[native.module]]
+id = "meteor"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_native"
+source = "src/native/remote.rs"
+
+[[native.mixin]]
+id = "tick_pre"
+target = "horizon_client::game::native_hooks::client_tick_pre::Game<'_>::native_client_tick_pre"
+kind = "HEAD"
+helper = "src/mixin/world/tick_pre.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "tick_post"
+target = "horizon_client::game::native_hooks::client_tick_post::Game<'_>::native_client_tick_post"
+kind = "HEAD"
+helper = "src/mixin/world/tick_post.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# MinecraftMixin's continueAttack: the attack key does not stop a module's mining.
+[[native.mixin]]
+id = "continue_attack"
+target = "horizon_client::game::remote::interaction_actions::Game<'_>::remote_continue_attack"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/continue_attack.rs"
+
+[[native.mixin]]
+id = "free_look_camera"
+target = "horizon_client::game::perspective::Game<'_>::camera_view"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.player_camera_entity()"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/free_look_camera.rs"
+bindings = [{ name = "value", ty = "Option<CameraEntity>", value = "$value" }]
+
+[[native.mixin]]
+id = "camera_clip"
+target = "horizon_client::game::perspective::Game<'_>::camera_view"
+kind = "BEFORE_CALL"
+selector = "self.native_camera_detached"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/camera_clip.rs"
+bindings = [
+    { name = "view", ty = "&mut horizon_client::camera::Camera", value = "$local_mut:view:0" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "partial", ty = "f32", value = "partial" },
+    { name = "kind", ty = "CameraType", value = "$local:kind:0" },
+]
+
+[[native.mixin]]
+id = "boss_bars"
+target = "horizon_client::game::dragon::Game<'_>::boss_bar_draws"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.boss_overlay.bars(now)"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/boss_bars.rs"
+bindings = [{ name = "value", ty = "Vec<horizon_client::hud_overlays::BossBar>", value = "$value" }]
+
+# HandView: the first-person hand renderer and hand tick.
+[[native.mixin]]
+id = "hand_same"
+target = "horizon_client::game::hand::shows_held_stack"
+kind = "RETURN"
+helper = "src/mixin/render/hand_same.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }, { name = "held", ty = "&(usize, Option<ItemStack>)", value = "held" }]
+
+[[native.mixin]]
+id = "hand_swing"
+target = "horizon_client::game::frame_geometry::Game<'_>::hand_geometry"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.swing.animation(a)"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/hand_swing.rs"
+bindings = [{ name = "value", ty = "f32", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hand_arm"
+target = "horizon_client::game::frame_geometry::Game<'_>::hand_geometry"
+kind = "MODIFY_ARG"
+selector = "self.first_person_arm"
+require = 2
+ordinal = 0
+argument = 1
+helper = "src/mixin/render/hand_arm.rs"
+bindings = [{ name = "value", ty = "glam::Mat4", value = "$value" }, { name = "to_world", ty = "glam::Mat4", value = "$local:to_world:1" }]
+
+[[native.mixin]]
+id = "hand_item"
+target = "horizon_client::game::frame_geometry::Game<'_>::hand_geometry"
+kind = "BEFORE_CALL"
+selector = "self.submit_item_world"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/hand_item.rs"
+bindings = [{ name = "m", ty = "&mut glam::Mat4", value = "$local_mut:m:1" }, { name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "left", ty = "bool", value = "$local:left:0" }, { name = "to_world", ty = "glam::Mat4", value = "$local:to_world:1" }]
+
+[[native.mixin]]
+id = "hand_eat"
+target = "horizon_client::game::item_use::held_use_pose"
+kind = "RETURN"
+helper = "src/mixin/render/hand_eat.rs"
+bindings = [{ name = "value", ty = "horizon_client::first_person::ItemPose", value = "$value" }]
+
+[[native.mixin]]
+id = "hand_mode"
+target = "horizon_client::game::hand::Game<'_>::try_swing_hand"
+kind = "MODIFY_ARG"
+selector = "self.swing.start_if_able"
+require = 1
+ordinal = 0
+argument = 0
+helper = "src/mixin/render/hand_mode.rs"
+bindings = [{ name = "value", ty = "Hand", value = "$value" }]
+
+# BuildHeight
+[[native.mixin]]
+id = "use_item_on"
+target = "horizon_client::game::remote::wire::Game<'_>::send_play_body"
+kind = "MODIFY_ARG"
+selector = "r.session.send"
+require = 1
+ordinal = 0
+argument = 0
+helper = "src/mixin/world/use_item_on.rs"
+bindings = [{ name = "value", ty = "horizon_protocol::packets::play::Serverbound", value = "$value" }]
+
+# NoGhostBlocks
+[[native.mixin]]
+id = "predict_break"
+target = "horizon_client::game::remote::break_prediction::Game<'_>::predict_break"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/predict_break.rs"
+bindings = [
+  { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+  { name = "pos", ty = "[i32; 3]", value = "pos" },
+  { name = "state", ty = "horizon_world::registry::BlockStateId", value = "state" },
+]
+
+[[native.mixin]]
+id = "predict_place"
+target = "horizon_client::game::remote::Game<'_>::predict_place"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/predict_place.rs"
+
+# StartBreakingBlockEvent: PacketMine and VeinMiner.
+[[native.mixin]]
+id = "start_break"
+target = "horizon_client::game::remote::mining::Game<'_>::remote_mining_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/start_break.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "start", ty = "bool", value = "start" },
+]
+
+# AutoSign: what was written, and no editor for the next signs.
+[[native.mixin]]
+id = "sign_close"
+target = "horizon_client::game::sign_edit::Game<'_>::close_sign_editor"
+kind = "HEAD"
+helper = "src/mixin/world/sign_close.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "sign_open"
+target = "horizon_client::game::sign_edit::Game<'_>::open_sign_editor"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/sign_open.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "pos", ty = "(i32, i32, i32)", value = "pos" },
+]
+
+# Ambience.
+[[native.mixin]]
+id = "ambience_sky"
+target = "horizon_client::game::end::Game<'_>::end_flash_sky"
+kind = "HEAD"
+helper = "src/mixin/render/ambience_sky.rs"
+bindings = [{ name = "sky", ty = "&mut horizon_client::environment::Sky", value = "sky" }]
+
+[[native.mixin]]
+id = "ambience_end"
+target = "horizon_client::game::render_tick::Game<'_>::end_skybox"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/ambience_end.rs"
+
+[[native.mixin]]
+id = "ambience_no_overworld"
+target = "horizon_client::game::render_tick::Game<'_>::overworld_skybox"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/ambience_no_overworld.rs"
+
+# Nametags on item frames
+[[native.mixin]]
+id = "frame_tags"
+target = "horizon_client::game::names::Game<'_>::collect_name_tags"
+kind = "BEFORE_CALL"
+selector = "glam::DVec3::from_array"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/frame_tags.rs"
+bindings = [{ name = "frame", ty = "&horizon_client::entities::ItemFrame", value = "$local:frame:0" }]
+
+# Health and gear of other mobs and players (Nametags, ESP and the rest)
+[[native.mixin]]
+id = "mob_tags"
+target = "horizon_client::game::names::name_tag_at"
+kind = "HEAD"
+helper = "src/mixin/render/mob_tags.rs"
+bindings = [{ name = "mob", ty = "&horizon_client::mobs::Mob", value = "m" }]
+
+# Dropped item stacks for their nametags
+[[native.mixin]]
+id = "dropped_tags"
+target = "horizon_client::game::Game<'_>::put_back_dropped"
+kind = "HEAD"
+helper = "src/mixin/render/dropped_tags.rs"
+bindings = [{ name = "items", ty = "&horizon_client::join_seq::JoinList<horizon_client::entities::ItemEntity>", value = "&items" }]
+
+[[native.mixin]]
+id = "swept_tags"
+target = "horizon_client::game::entity::Game<'_>::sweep_item_inside"
+kind = "HEAD"
+helper = "src/mixin/render/swept_tags.rs"
+bindings = [{ name = "item", ty = "&mut horizon_client::entities::ItemEntity", value = "item" }]
+
+# NoRender
+[[native.mixin]]
+id = "no_overlays"
+target = "horizon_client::game::render_tick::Game<'_>::ask_camera_overlay"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_overlays.rs"
+bindings = [
+    { name = "overlay", ty = "mod_api::CameraOverlay", value = "overlay" },
+    { name = "texture", ty = "&str", value = "texture" },
+]
+
+[[native.mixin]]
+id = "no_effect_fog"
+target = "horizon_client::game::render_tick::Game<'_>::frame_fog"
+kind = "WRAP_OPERATION"
+selector = "horizon_client::fog::setup_fog"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/no_effect_fog.rs"
+bindings = [
+    { name = "tables", ty = "&horizon_client::fog::FogTables", value = "$arg0" },
+    { name = "state", ty = "&horizon_client::fog::FogState", value = "$arg1" },
+    { name = "input", ty = "&horizon_client::fog::FogInputs<'_>", value = "$arg2" },
+    { name = "operation", ty = "impl FnOnce(&horizon_client::fog::FogTables, &horizon_client::fog::FogState, &horizon_client::fog::FogInputs<'_>) -> FogData", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "no_cave_culling"
+target = "horizon_client::game::Game<'_>::render_and_flip"
+kind = "WRAP_OPERATION"
+selector = "self.render"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/no_cave_culling.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "$receiver" },
+    { name = "operation", ty = "impl FnOnce(&mut Game<'_>) -> Result<bool>", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "no_nausea"
+target = "horizon_client::game::fov::Game<'_>::nausea_blend"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_nausea.rs"
+
+[[native.mixin]]
+id = "no_totem"
+target = "horizon_client::game::look::Game<'_>::totem_scale"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_totem.rs"
+
+[[native.mixin]]
+id = "no_cracks"
+target = "horizon_client::game::frame_geometry::Game<'_>::cracks"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_cracks.rs"
+
+[[native.mixin]]
+id = "no_spawner"
+target = "horizon_client::game::spawner::Game<'_>::spawner_geometry"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_spawner.rs"
+
+[[native.mixin]]
+id = "no_beacon"
+target = "horizon_client::game::beacon::Game<'_>::beacon_geometry"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_beacon.rs"
+
+[[native.mixin]]
+id = "no_border"
+target = "horizon_client::game::screen_backgrounds::Game<'_>::border_draw"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_border.rs"
+
+[[native.mixin]]
+id = "no_glint"
+target = "horizon_client::game::item_draw::Game<'_>::has_foil"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_glint.rs"
+
+[[native.mixin]]
+id = "no_map"
+target = "horizon_client::game::maps::Game<'_>::map_vertices"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_map.rs"
+
+[[native.mixin]]
+id = "no_markers"
+target = "horizon_client::game::maps::Game<'_>::map_vertices"
+kind = "MODIFY_ARG"
+selector = "self.gui.atlas.gui_lookup"
+require = 2
+ordinal = 0
+argument = 0
+helper = "src/mixin/render/no_markers.rs"
+bindings = [
+    { name = "value", ty = "&str", value = "$value" },
+]
+
+[[native.mixin]]
+id = "no_invisibility"
+target = "horizon_client::game::names::Game<'_>::collect_name_tags"
+kind = "WRAP_OPERATION"
+selector = "sb::invisible_to"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/no_invisibility.rs"
+bindings = [
+    { name = "own", ty = "Option<&horizon_client::scoreboard::Team>", value = "$arg0" },
+    { name = "viewer", ty = "Option<&horizon_client::scoreboard::Team>", value = "$arg1" },
+    { name = "spectator", ty = "bool", value = "$arg2" },
+    { name = "invisible", ty = "bool", value = "$arg3" },
+    { name = "operation", ty = "impl FnOnce(Option<&horizon_client::scoreboard::Team>, Option<&horizon_client::scoreboard::Team>, bool, bool) -> bool", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "named_mob"
+target = "horizon_client::game::player_hooks::Game<'_>::hooks_name_marks"
+kind = "HEAD"
+helper = "src/mixin/render/named_mob.rs"
+bindings = [{ name = "mob", ty = "&horizon_client::mobs::Mob", value = "m" }]
+
+[[native.mixin]]
+id = "seen_open"
+target = "horizon_client::game::glowing::Game<'_>::mob_outline"
+kind = "RETURN"
+helper = "src/mixin/render/seen_open.rs"
+bindings = [{ name = "value", ty = "Option<u32>", value = "$value" }, { name = "mob", ty = "&horizon_client::mobs::Mob", value = "m" }]
+
+[[native.mixin]]
+id = "seen_spectator"
+target = "horizon_client::game::game_mode::Game<'_>::spectator"
+kind = "RETURN"
+helper = "src/mixin/render/seen_spectator.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "seen_close"
+target = "horizon_client::game::creatures::invisible_pass::invisible_mob_pass"
+kind = "HEAD"
+helper = "src/mixin/render/seen_close.rs"
+bindings = []
+
+[[native.mixin]]
+id = "no_marker_target"
+target = "horizon_client::game::render_tick::Game<'_>::tick_particle_spawns"
+kind = "MODIFY_VARIABLE"
+variable = { name = "marker", ordinal = 0, at = "STORE" }
+require = 1
+ordinal = 0
+helper = "src/mixin/render/no_marker_target.rs"
+bindings = [
+    { name = "value", ty = "Option<&'static str>", value = "$value" },
+]
+
+[[native.mixin]]
+id = "no_chat_indicator"
+target = "horizon_client::game::chat::Game<'_>::draw_chat"
+kind = "BEFORE_CALL"
+selector = "self.native_customize_chat_overlay"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/no_chat_indicator.rs"
+bindings = [
+    { name = "game", ty = "&mut horizon_client::game::Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "hidden_before"
+target = "horizon_client::game::Game<'_>::entity_geometry"
+kind = "BEFORE_CALL"
+# the first call, so after every HEAD: what another mod (TweakerMore) sets aside there is gone from the lists, and
+# whichever puts back first, the two never hold the same entities
+selector = "horizon_client::spans::laps"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/hidden_before.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "hidden_after"
+target = "horizon_client::game::Game<'_>::entity_geometry"
+kind = "RETURN"
+helper = "src/mixin/render/hidden_after.rs"
+bindings = [
+    { name = "value", ty = "(Vec<Vertex>, Arc<[StaticSectionSnapshot]>, Vec<[i32; 3]>, StaticCacheFrameStats,)", value = "$value" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "chams_shadow"
+target = "horizon_client::game::Game<'_>::entity_geometry"
+kind = "WRAP_OPERATION"
+selector = "self.entity_shadow_casters"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/chams_shadow.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "$receiver" },
+    { name = "alpha", ty = "f64", value = "$arg0" },
+    { name = "operation", ty = "impl FnOnce(&mut Game<'_>, f64) -> Vec<(glam::DVec3, f32, f32)>", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "no_entities"
+target = "horizon_client::game::Game<'_>::entity_geometry"
+kind = "WRAP_OPERATION"
+selector = "self.joined_geometry"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/no_entities.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "$receiver" },
+    { name = "camera", ty = "glam::DVec3", value = "$arg0" },
+    { name = "alpha", ty = "f64", value = "$arg1" },
+    { name = "view", ty = "Option<&horizon_client::gfx::JoinedFrusta>", value = "$arg2" },
+    { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "$arg3" },
+    { name = "additive", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "$arg4" },
+    { name = "operation", ty = "impl FnOnce(&mut Game<'_>, glam::DVec3, f64, Option<&horizon_client::gfx::JoinedFrusta>, &mut Vec<horizon_client_render::render_geometry::Vertex>, &mut Vec<horizon_client_render::render_geometry::Vertex>) -> ()", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "no_spawn_packets"
+target = "horizon_client::game::remote::apply_packet::Game<'_>::apply_packet_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_spawn_packets.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "packet", ty = "&C", value = "&packet" },
+]
+
+[[native.mixin]]
+id = "no_fluid"
+target = "horizon_client::game::fov::Game<'_>::camera_fluid"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_fluid.rs"
+
+[[native.mixin]]
+id = "no_spin"
+target = "horizon_client::game::fov::Game<'_>::spinning_matrix"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_spin.rs"
+
+# EntityOwner: who owns what
+[[native.mixin]]
+id = "entity_data"
+target = "horizon_client::game::remote::apply_packet::Game<'_>::apply_packet_body"
+kind = "HEAD"
+helper = "src/mixin/render/entity_data.rs"
+bindings = [{ name = "packet", ty = "&C", value = "&packet" }]
+
+# Waypoints: the client's permission level
+[[native.mixin]]
+id = "permission"
+target = "horizon_client::game::fov::Game<'_>::tick_fov"
+kind = "HEAD"
+helper = "src/mixin/render/permission.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "self" }]
+
+# HighwayBuilder: the bow it draws is not let go by the input tick
+[[native.mixin]]
+id = "release_use"
+target = "horizon_client::game::remote::Game<'_>::release_remote_use"
+kind = "HEAD"
+helper = "src/mixin/world/release_use.rs"
+cancellable = true
+
+# MinecraftMixin.onStartAttack: clicks per second
+[[native.mixin]]
+id = "start_attack"
+target = "horizon_client::game::remote::<RemoteInputWorld as InteractionWorld>::start_attack"
+kind = "HEAD"
+helper = "src/mixin/start_attack.rs"
+
+# HUD: the player model stands upright
+[[native.mixin]]
+id = "hud_entity_worn"
+target = "horizon_client::game::gui_entity::Game<'_>::draw_entity_with"
+kind = "WRAP_OPERATION"
+selector = "self.gui_entity_geometry"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/hud_entity_worn.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "$receiver" },
+    { name = "mob", ty = "&Mob", value = "$arg0" },
+    { name = "out", ty = "&mut Vec<Vertex>", value = "$arg1" },
+    { name = "operation", ty = "impl FnOnce(&Game<'_>, &Mob, &mut Vec<Vertex>) -> ()", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "hud_entity"
+target = "horizon_client::game::gui_entity::turn"
+kind = "RETURN"
+helper = "src/mixin/render/hud_entity.rs"
+bindings = [{ name = "turn", ty = "(f32, f32, f32, f32)", value = "$value" }]
+
+# Movement: the player's tick with Meteor's mixins in it, movement packets and keys
+[[native.module]]
+id = "meteor_motion"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_motion"
+source = "src/native/motion.rs"
+
+[[native.mixin]]
+id = "motion_tick"
+target = "horizon_client::game::remote::tick::Game<'_>::tick_local_player_body"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "(player.ground.on_ground, [player.velocity.x, player.velocity.y, player.velocity.z], [player.position.x, player.position.y, player.position.z],)"
+require = 1
+ordinal = 0
+helper = "src/mixin/movement/motion_tick.rs"
+bindings = [
+    { name = "before", ty = "(bool, [f64; 3], [f64; 3])", value = "$value" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "keys", ty = "&Keys", value = "$local_ref:keys:2" },
+    { name = "window", ty = "i32", value = "sprint_window" },
+    { name = "linear", ty = "bool", value = "$local:bypass_square_movement:1" },
+    { name = "riding", ty = "bool", value = "$local:riding:0" },
+    { name = "pushed", ty = "Vec3", value = "pushed" },
+    { name = "glided", ty = "Option<bool>", value = "was_gliding_before_hook" },
+    { name = "entities", ty = "&Vec<horizon_core::geometry::Aabb>", value = "$local_ref:entity_collisions:0" },
+]
+
+[[native.mixin]]
+id = "motion_ticked"
+target = "horizon_client::game::remote::tick::Game<'_>::tick_local_player_body"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "!dead && !riding"
+require = 1
+ordinal = 0
+helper = "src/mixin/movement/motion_ticked.rs"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "motion_keys"
+target = "horizon_client::game::native_hooks::movement_input::Game<'_>::mod_movement_keys"
+kind = "RETURN"
+helper = "src/mixin/movement/motion_keys.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "value", ty = "horizon_client::sprint::Keys", value = "$value" },
+]
+
+[[native.mixin]]
+id = "motion_send"
+target = "horizon_client::game::remote::wire::Game<'_>::send_play_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/motion_send.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "packet", ty = "&S", value = "&packet" },
+]
+
+[[native.mixin]]
+id = "motion_receive"
+target = "horizon_client::game::remote::apply_packet::Game<'_>::apply_packet_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/motion_receive.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "packet", ty = "&C", value = "&packet" },
+]
+
+[[native.mixin]]
+id = "motion_send_state"
+target = "horizon_client::game::remote::player_state::Game<'_>::remote_send_state_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/motion_send_state.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "input", ty = "u8", value = "input" },
+]
+
+[[native.mixin]]
+id = "motion_shift_down"
+target = "horizon_client::game::remote::wire::Game<'_>::remote_shift_down_body"
+kind = "RETURN"
+helper = "src/mixin/movement/motion_shift_down.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+# Sprint's keep-sprint: PlayerMixin on causeExtraKnockback, the attacker's side of it
+[[native.mixin]]
+id = "keep_sprint_remote"
+target = "horizon_client::game::remote::input::Game<'_>::apply_remote_attacker_extra_knockback"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/keep_sprint.rs"
+
+[[native.mixin]]
+id = "keep_sprint_special"
+target = "horizon_client::game::special_attacks::Game<'_>::special_attack_slowdown"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/keep_sprint.rs"
+
+[[native.mixin]]
+id = "keep_sprint_stop"
+target = "horizon_client::game::enchant_effects::Game<'_>::stop_sprint_after_extra_knockback"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/keep_sprint.rs"
+
+[[native.mixin]]
+id = "entity_push"
+target = "horizon_client::game::remote::tick_entities::Game<'_>::remote_pushes_body"
+kind = "RETURN"
+helper = "src/mixin/movement/entity_push.rs"
+bindings = [
+    { name = "value", ty = "Vec3", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "before_player", ty = "bool", value = "before_player" },
+]
+
+# Rotations and SendMovementPacketsEvent
+[[native.module]]
+id = "meteor_game"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_game"
+source = "src/native/game.rs"
+
+[[native.mixin]]
+id = "movement_pre"
+target = "horizon_client::game::remote::Game<'_>::remote_send_state"
+kind = "HEAD"
+helper = "src/mixin/combat/movement_pre.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "input", ty = "u8", value = "input" }]
+
+[[native.mixin]]
+id = "movement_post"
+target = "horizon_client::game::remote::Game<'_>::remote_send_state"
+kind = "RETURN"
+helper = "src/mixin/combat/movement_post.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# AttackEntityEvent, entity events, EntityAddedEvent and EntityRemovedEvent
+[[native.mixin]]
+id = "do_attack"
+target = "horizon_client::game::remote::interaction_actions::Game<'_>::remote_start_attack"
+kind = "HEAD"
+helper = "src/mixin/combat/do_attack.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "attacking"
+target = "horizon_client::game::remote::attack_target::Game<'_>::remote_attack_entity"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/attacking.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "id", ty = "i32", value = "id" }]
+
+[[native.mixin]]
+id = "received"
+target = "horizon_client::game::remote::apply_packet::Game<'_>::apply_packet_body"
+kind = "HEAD"
+helper = "src/mixin/combat/received.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "packet", ty = "&C", value = "&packet" }]
+
+[[native.mixin]]
+id = "applied"
+target = "horizon_client::game::remote::Game<'_>::apply_packet"
+kind = "RETURN"
+helper = "src/mixin/combat/applied.rs"
+bindings = [{ name = "value", ty = "Result<()>", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# Commands (see src/game.rs): what the mod API does not give of the game.
+[[native.module]]
+id = "hidden"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_hidden"
+source = "src/native/hidden.rs"
+
+[[native.module]]
+id = "misc"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_misc"
+source = "src/native/misc.rs"
+
+# CommandSuggestionsMixin: colours, usage and completions behind the prefix.
+[[native.mixin]]
+id = "command_info"
+target = "horizon_client_render::chat::ChatScreen::update_command_info"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/command_info.rs"
+bindings = [
+    { name = "screen", ty = "&mut ChatScreen", value = "&mut *self" },
+    { name = "m", ty = "&Measure", value = "m" },
+    { name = "c", ty = "&Commands<'_>", value = "c" },
+]
+
+# ServerCommand's packet listener
+[[native.mixin]]
+id = "server_packets"
+target = "horizon_client::game::remote::apply_packet::Game<'_>::apply_packet_body"
+kind = "HEAD"
+helper = "src/mixin/misc/server_packets.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "packet", ty = "&C", value = "&packet" }]
+
+[[native.mixin]]
+id = "suggestions"
+target = "horizon_client::game::remote::polling::Game<'_>::handle_command_suggestions_body"
+kind = "HEAD"
+helper = "src/mixin/misc/suggestions.rs"
+bindings = [{ name = "data", ty = "&[u8]", value = "data" }]
+
+# MeteorClickEvent
+[[native.mixin]]
+id = "click_command"
+target = "horizon_client::game::chat::Game<'_>::click_command"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/click.rs"
+bindings = [{ name = "command", ty = "&str", value = "command" }]
+
+# InventoryCommand: InventoryScreen(player)
+[[native.mixin]]
+id = "view_slots_head"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_inventory_slots"
+kind = "HEAD"
+helper = "src/mixin/misc/view_on.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# draw_inventory calls it after the slots (whose own end can't be hooked: it uses format!)
+[[native.mixin]]
+id = "view_slots_after"
+target = "horizon_client::game::recipe_book::Game<'_>::draw_recipe_book"
+kind = "HEAD"
+helper = "src/mixin/misc/view_off.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "view_carried_head"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_carried"
+kind = "HEAD"
+helper = "src/mixin/misc/view_on.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "view_carried_return"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_carried"
+kind = "RETURN"
+helper = "src/mixin/misc/view_end.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "view_tooltip_head"
+target = "horizon_client::game::stations::Game<'_>::draw_slot_tooltip"
+kind = "HEAD"
+helper = "src/mixin/misc/view_on.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# the call right after the slot's tooltip
+[[native.mixin]]
+id = "view_tooltip_after"
+target = "horizon_client::game::native_hooks::Game<'_>::draw_native_screen_tooltip"
+kind = "HEAD"
+helper = "src/mixin/misc/view_off.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# BetterChat
+[[native.mixin]]
+id = "chat_receive"
+target = "horizon_client_render::chat::Chat::push_message"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/chat_receive.rs"
+bindings = [{ name = "chat", ty = "&mut Chat", value = "&mut *self" }, { name = "message", ty = "&mut Message", value = "&mut message" }]
+
+[[native.mixin]]
+id = "chat_received"
+target = "horizon_client_render::chat::Chat::push_message"
+kind = "RETURN"
+helper = "src/mixin/misc/chat_received.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }]
+
+[[native.mixin]]
+id = "chat_lines"
+target = "horizon_client_render::chat::Chat::add_lines"
+kind = "HEAD"
+helper = "src/mixin/misc/chat_lines.rs"
+bindings = [{ name = "chat", ty = "&mut Chat", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "chat_lines_added"
+target = "horizon_client_render::chat::Chat::add_lines"
+kind = "RETURN"
+helper = "src/mixin/misc/chat_lines_added.rs"
+bindings = [{ name = "value", ty = "usize", value = "$value" }, { name = "chat", ty = "&Chat", value = "&*self" }]
+
+[[native.mixin]]
+id = "chat_hover"
+target = "horizon_client::game::chat::Game<'_>::draw_chat_screen"
+kind = "MODIFY_ARG"
+selector = "self.ui.chat.style_at"
+require = 1
+ordinal = 0
+argument = 2
+helper = "src/mixin/misc/chat_hover.rs"
+bindings = [{ name = "value", ty = "f64", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "chat_told"
+target = "horizon_client::game::remote::chat_received::Game<'_>::chat_received"
+kind = "HEAD"
+helper = "src/mixin/misc/chat_told.rs"
+bindings = [{ name = "system", ty = "bool", value = "system" }, { name = "sender", ty = "u128", value = "sender" }]
+
+[[native.mixin]]
+id = "chat_keep"
+target = "horizon_client::game::remote::Game<'_>::connect_remote_session"
+kind = "HEAD"
+helper = "src/mixin/misc/chat_keep.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "chat_kept"
+target = "horizon_client::game::remote::Game<'_>::connect_remote_session"
+kind = "RETURN"
+helper = "src/mixin/misc/chat_kept.rs"
+bindings = [{ name = "value", ty = "Result<()>", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "grid_keep"
+target = "horizon_client::game::remote::Game<'_>::remote_close_local"
+kind = "HEAD"
+helper = "src/mixin/misc/grid_keep.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "grid_kept"
+target = "horizon_client::game::remote::Game<'_>::remote_close_local"
+kind = "RETURN"
+helper = "src/mixin/misc/grid_kept.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "chat_box"
+target = "horizon_client::game::chat::Game<'_>::begin_chat_screen_inner"
+kind = "RETURN"
+helper = "src/mixin/misc/chat_box.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "chat_trim"
+target = "horizon_client::game::chat::Game<'_>::handle_chat_input"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "normalize_chat_message(message)"
+require = 1
+ordinal = 0
+helper = "src/mixin/misc/chat_trim.rs"
+bindings = [{ name = "value", ty = "String", value = "$value" }, { name = "message", ty = "&str", value = "message" }]
+
+# Notifier, MessageAura
+[[native.mixin]]
+id = "misc_received"
+target = "horizon_client::game::remote::apply_packet::Game<'_>::apply_packet_body"
+kind = "HEAD"
+helper = "src/mixin/misc/received.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "packet", ty = "&C", value = "&packet" }]
+
+# AutoReconnect
+[[native.mixin]]
+id = "reconnect_begin"
+target = "horizon_client::game::remote::connection::Game<'_>::connect_server_with_options_body"
+kind = "HEAD"
+helper = "src/mixin/misc/reconnect_begin.rs"
+bindings = [{ name = "address", ty = "&str", value = "address" }, { name = "player", ty = "&str", value = "name" }, { name = "lan", ty = "bool", value = "lan" }, { name = "realm", ty = "bool", value = "realm" }, { name = "server_name", ty = "Option<&str>", value = "server_name" }]
+
+[[native.mixin]]
+id = "reconnect_due"
+target = "horizon_client::game::world_session::Game<'_>::reconnect_when_due"
+kind = "HEAD"
+helper = "src/mixin/misc/reconnect_due.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# SoundBlocker
+[[native.mixin]]
+id = "music_blocked"
+target = "horizon_client::game::music::Game<'_>::tick_music_inner"
+kind = "HEAD"
+helper = "src/mixin/misc/music_blocked.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# InventoryTweaks
+[[native.mixin]]
+id = "drop_key"
+target = "horizon_client::game::remote::input::Game<'_>::remote_drop_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/drop_key.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "drop_click"
+target = "horizon_client::game::menu_clicks::Game<'_>::menu_ops"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/drop_click.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "ops", ty = "&[(Option<usize>, i32, horizon_client::menu::Input)]", value = "ops" }]
+
+[[native.mixin]]
+id = "drop_carried"
+target = "horizon_client::game::inventory_input::Game<'_>::throw_click"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/drop_carried.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "drop_creative"
+target = "horizon_client::game::remote::menus::Game<'_>::remote_creative_throw_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/drop_creative.rs"
+bindings = [{ name = "thrown", ty = "&ItemStack", value = "&thrown" }]
+
+[[native.mixin]]
+id = "keep_pot"
+target = "horizon_client::game::remote::interaction_prediction::Game<'_>::remote_use_item_on"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/keep_pot.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "hand", ty = "Hand", value = "hand" }]
+
+[[native.mixin]]
+id = "keep_frame"
+target = "horizon_client::game::remote::interaction_prediction::Game<'_>::remote_use_entity"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/keep_frame.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "hand", ty = "Hand", value = "hand" }]
+
+[[native.mixin]]
+id = "drag_move"
+target = "horizon_client::game::inventory_input::Game<'_>::inventory_drag_move"
+kind = "HEAD"
+helper = "src/mixin/misc/drag_move.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "bundle_wheel"
+target = "horizon_client::game::bundles::Game<'_>::bundle_scroll"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/bundle_wheel.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "x", ty = "f64", value = "x" }, { name = "y", ty = "f64", value = "y" }]
+
+[[native.mixin]]
+id = "frame_input"
+target = "horizon_client::game::native_hooks::render_frame_post::Game<'_>::native_render_frame_post"
+kind = "HEAD"
+helper = "src/mixin/misc/frame_input.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "tick_input"
+target = "horizon_client::game::remote::input::Game<'_>::remote_held_repeat_click_input"
+kind = "RETURN"
+helper = "src/mixin/misc/tick_input.rs"
+bindings = [{ name = "value", ty = "(bool, bool)", value = "$value" }]
+
+# BetterBeacons
+[[native.mixin]]
+id = "beacon_buttons"
+target = "horizon_client::game::beacon::buttons"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/beacon_buttons.rs"
+bindings = []
+
+[[native.mixin]]
+id = "beacon_upgrade"
+target = "horizon_client::game::beacon::upgrade_button"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/beacon_upgrade.rs"
+bindings = []
+
+[[native.mixin]]
+id = "beacon_drawn"
+target = "horizon_client::game::beacon::Game<'_>::draw_beacon"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "tier <= levels && tier < 4"
+require = 1
+ordinal = 0
+helper = "src/mixin/misc/beacon_any.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "beacon_picked"
+target = "horizon_client::game::beacon::Game<'_>::beacon_click"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "tier <= levels.min(if primary { 3 } else { 4 })"
+require = 1
+ordinal = 0
+helper = "src/mixin/misc/beacon_any.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "beacon_fill"
+target = "horizon_client::game::beacon::Game<'_>::draw_beacon"
+kind = "BEFORE_CALL"
+selector = "self.draw_screen_phase"
+require = 2
+ordinal = 0
+helper = "src/mixin/misc/beacon_fill.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" }]
+
+# PacketCanceller, PacketLogger, ServerSpoof
+[[native.mixin]]
+id = "packets_in"
+target = "horizon_client::game::remote::raw_ingress::Remote::receive_credited_backlog"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/packets_in.rs"
+bindings = [{ name = "remote", ty = "&mut Remote", value = "&mut *self" }, { name = "events", ty = "&mut VecDeque<(Received, Instant)>", value = "&mut *events" }]
+
+[[native.mixin]]
+id = "packet_out"
+target = "horizon_client::game::remote::wire::Game<'_>::send_play_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/packet_out.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "packet", ty = "&S", value = "&packet" }]
+
+[[native.mixin]]
+id = "mod_packet_out"
+target = "horizon_client::game::native_net::Game<'_>::send_packet"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/mod_packet_out.rs"
+bindings = [{ name = "packet", ty = "&ServerboundPlayPacket", value = "&packet" }]
+
+[[native.mixin]]
+id = "pack_status_out"
+target = "horizon_client::game::server_packs::Game<'_>::send_pack_status"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/pack_status_out.rs"
+bindings = [{ name = "id", ty = "u128", value = "id" }, { name = "status", ty = "i32", value = "status" }]
+
+[[native.mixin]]
+id = "pack_pushed"
+target = "horizon_client::game::server_packs::Game<'_>::handle_pack_push"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/pack_pushed.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "p", ty = "&ResourcePackPush", value = "&p" }]
+
+[[native.mixin]]
+id = "packs_loaded"
+target = "horizon_client::game::server_packs::Game<'_>::finish_pack_reload"
+kind = "HEAD"
+helper = "src/mixin/misc/packs_loaded.rs"
+bindings = [{ name = "ok", ty = "bool", value = "ok" }]
+[[native.mixin]]
+id = "use_item"
+target = "horizon_client::game::remote::use_item::Game<'_>::remote_use_item"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/use_item.rs"
+bindings = [
+    { name = "hand", ty = "Hand", value = "hand" },
+]
+
+[[native.mixin]]
+id = "fake_hit"
+target = "horizon_client::game::Game<'_>::mob_hit"
+kind = "RETURN"
+helper = "src/mixin/movement/fake_hit.rs"
+bindings = [
+    { name = "value", ty = "Option<(usize, f64, [f64; 3])>", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "self" },
+]
+
+[[native.mixin]]
+id = "riptide_push"
+target = "horizon_client::game::trident::Game<'_>::release_trident"
+kind = "WRAP_OPERATION"
+selector = "horizon_world::view_direction::riptide_push"
+require = 1
+ordinal = 0
+helper = "src/mixin/movement/riptide_push.rs"
+bindings = [
+    { name = "pitch", ty = "f32", value = "$arg0" },
+    { name = "yaw", ty = "f32", value = "$arg1" },
+    { name = "strength", ty = "f32", value = "$arg2" },
+    { name = "operation", ty = "impl FnOnce(f32, f32, f32) -> Vec3", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "riptide_dry_use"
+target = "horizon_client::game::trident::Game<'_>::use_trident"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.in_water_or_rain()"
+require = 1
+ordinal = 0
+helper = "src/mixin/movement/riptide_dry.rs"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+]
+
+[[native.mixin]]
+id = "riptide_dry_release"
+target = "horizon_client::game::trident::Game<'_>::release_trident"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.in_water_or_rain()"
+require = 1
+ordinal = 0
+helper = "src/mixin/movement/riptide_dry.rs"
+bindings = [
+    { name = "value", ty = "bool", value = "$value" },
+]
+
+# Hitboxes: what the crosshair and attack ranges meet of an entity
+[[native.mixin]]
+id = "hitbox_mobs"
+target = "horizon_client::game::pick_entity::pick_mob_within"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_mobs.rs"
+bindings = [{ name = "mobs", ty = "&[Mob]", value = "mobs" }, { name = "eye", ty = "[f64; 3]", value = "eye" }, { name = "dir", ty = "[f64; 3]", value = "dir" }, { name = "reach", ty = "f64", value = "reach" }, { name = "skipped", ty = "[Option<u32>; 2]", value = "skipped" }, { name = "camera_root", ty = "Option<u32>", value = "camera_root" }, { name = "parent_of", ty = "&dyn Fn(u32) -> Option<u32>", value = "parent_of" }]
+
+[[native.mixin]]
+id = "hitbox_stands"
+target = "horizon_client::game::armor_stands::Game<'_>::armor_stand_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_stands.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_boats"
+target = "horizon_client::game::boats::Game<'_>::boat_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_boats.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_carts"
+target = "horizon_client::game::minecarts::Game<'_>::cart_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_carts.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_cushions"
+target = "horizon_client::game::cushions::Game<'_>::cushion_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_cushions.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_paintings"
+target = "horizon_client::game::paintings::Game<'_>::painting_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_paintings.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_frames"
+target = "horizon_client::game::frames::Game<'_>::frame_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_frames.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_shots"
+target = "horizon_client::game::deflect::Game<'_>::redirectable_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_shots.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_stab"
+target = "horizon_client::game::spear::Game<'_>::hittable_mob_boxes"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_stab.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "hitbox_tnt"
+target = "horizon_client::game::tnt::Game<'_>::primed_tnt_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_tnt.rs"
+bindings = [{ name = "game", ty = "&dyn crate::game::remote::meteor_game::Picks", value = "&*self" }, { name = "reach", ty = "f64", value = "reach" }]
+
+[[native.mixin]]
+id = "hitbox_falling"
+target = "horizon_client::game::pick_entity::Game<'_>::falling_block_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_falling.rs"
+bindings = [{ name = "game", ty = "&dyn crate::game::remote::meteor_game::Picks", value = "&*self" }, { name = "reach", ty = "f64", value = "reach" }]
+
+[[native.mixin]]
+id = "hitbox_dragon"
+target = "horizon_client::game::dragon::Game<'_>::remote_dragon_part_hit"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_dragon.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "eye", ty = "[f64; 3]", value = "eye" }, { name = "dir", ty = "[f64; 3]", value = "dir" }, { name = "reach", ty = "f64", value = "reach" }]
+
+[[native.mixin]]
+id = "hitbox_crystal"
+target = "horizon_client::game::entity_sizes::Game<'_>::client_crystal_bounds"
+kind = "RETURN"
+helper = "src/mixin/combat/hitbox_crystal.rs"
+bindings = [{ name = "bounds", ty = "Aabb", value = "$value" }, { name = "crystal", ty = "&super::dragon::Crystal", value = "c" }]
+
+[[native.mixin]]
+id = "hitbox_interaction"
+target = "horizon_client::game::entity_sizes::Game<'_>::client_interaction_bounds"
+kind = "RETURN"
+helper = "src/mixin/combat/hitbox_interaction.rs"
+bindings = [{ name = "bounds", ty = "Aabb", value = "$value" }, { name = "id", ty = "u32", value = "id" }]
+
+[[native.mixin]]
+id = "hitbox_plain"
+target = "horizon_client::game::entity_sizes::Game<'_>::client_copy_bounds_for_id"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_plain.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "id", ty = "u32", value = "id" }]
+
+[[native.mixin]]
+id = "hitbox_range"
+target = "horizon_client::game::hand::Game<'_>::attack_range_pick"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_range.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "range", ty = "&serde_json::Value", value = "range" }]
+
+[[native.mixin]]
+id = "hitbox_camera"
+target = "horizon_client::game::hand::Game<'_>::camera_range_hit"
+kind = "WRAP_OPERATION"
+selector = "self.camera_object_boxes"
+require = 1
+ordinal = 0
+helper = "src/mixin/combat/hitbox_camera.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "$receiver" }, { name = "boxes", ty = "&mut Vec<(usize, Aabb)>", value = "$arg0" }, { name = "original", ty = "impl FnOnce(&Game<'_>, &mut Vec<(usize, Aabb)>) -> ()", value = "$operation" }]
+
+[[native.mixin]]
+id = "hitbox_margin"
+target = "horizon_client::game::hand::attack_range_contains"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "attack_reach(range, creative)"
+require = 1
+ordinal = 0
+helper = "src/mixin/combat/hitbox_margin.rs"
+bindings = [{ name = "reach", ty = "(f32, f32, f32)", value = "$value" }]
+
+[[native.mixin]]
+id = "hitbox_debug"
+target = "horizon_client::game::debug_keys::Game<'_>::debug_gizmos"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/combat/hitbox_debug.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "alpha", ty = "f32", value = "alpha" }, { name = "camera", ty = "[f64; 3]", value = "camera" }, { name = "show_entity_hitboxes", ty = "bool", value = "show_entity_hitboxes" }]
+
+
+# ItemPhysics
+[[native.module]]
+id = "meteor_item_renderer"
+file = "crates/horizon-client/src/game/modding/native_entity_renderers.rs"
+name = "meteor_item_renderer"
+source = "src/native/item_renderer.rs"
+
+[[native.mixin]]
+id = "item_renderer"
+target = "horizon_client::game::native_entity_renderers::item_renderer"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/item_renderer.rs"
+
+[[native.mixin]]
+id = "item_physics_info"
+target = "horizon_client::game::native_entity_renderers::Game<'_>::mod_entity_renderer_geometry"
+kind = "HEAD"
+helper = "src/mixin/render/item_physics_info.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "state", ty = "&EntityRenderState", value = "entity" },
+]
+
+# The player modules' calls into the game
+[[native.module]]
+id = "meteor_player"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_player"
+source = "src/native/player.rs"
+
+# AutoRespawn: the death screen never opens, and the mouse stays grabbed
+[[native.mixin]]
+id = "auto_respawn"
+target = "horizon_client::game::native_hooks::Game<'_>::set_screen"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/auto_respawn.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "screen", ty = "&crate::game::Screen", value = "&screen" },
+]
+
+[[native.mixin]]
+id = "keep_mouse"
+target = "horizon_client::game::pointer_capture::Game<'_>::capture"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/keep_mouse.rs"
+bindings = [{ name = "capture", ty = "bool", value = "capture" }]
+
+# AutoEat, AutoGap: the item is used on nothing
+[[native.mixin]]
+id = "use_no_entity"
+target = "horizon_client::game::remote_vehicles::Game<'_>::remote_use_targets_entity"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/use_no_target.rs"
+
+[[native.mixin]]
+id = "use_no_block"
+target = "horizon_client::game::remote::Game<'_>::remote_use_block"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/use_no_target.rs"
+
+# BreakDelay, FastUse, Reach, Multitask, Portals, PotionSaver, NoRotate, SpeedMine, NoInteract,
+# NoMiningTrace, LiquidInteract, NoStatusEffects
+[[native.mixin]]
+id = "mining_start"
+target = "horizon_client::game::remote::Game<'_>::remote_mining"
+kind = "HEAD"
+helper = "src/mixin/player/mining_start.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "start", ty = "bool", value = "start" }]
+
+[[native.mixin]]
+id = "mining_end"
+target = "horizon_client::game::remote::Game<'_>::remote_mining"
+kind = "RETURN"
+helper = "src/mixin/player/mining_end.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "break_progress"
+target = "horizon_client::game::remote::mining::Game<'_>::remote_mining_body"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.destroy_progress(hit.pos)'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/break_progress.rs"
+bindings = [{ name = "value", ty = "f32", value = "$value" }, { name = "same", ty = "bool", value = "$local:same:0" }, { name = "start", ty = "bool", value = "start" }]
+
+[[native.mixin]]
+id = "break_speed"
+target = "horizon_client::game::hand::Game<'_>::destroy_progress_for_state"
+kind = "MODIFY_ARG"
+selector = 'horizon_items::mining::destroy_progress'
+argument = 2
+require = 1
+ordinal = 0
+helper = "src/mixin/player/break_speed.rs"
+bindings = [{ name = "value", ty = "f32", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "state", ty = "horizon_world::registry::BlockStateId", value = "state" }]
+
+[[native.mixin]]
+id = "fast_use"
+target = "horizon_client::game::native_hooks::interaction::Game<'_>::native_interaction"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/fast_use.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "key", ty = "&mod_api::InteractionKey", value = "&key" }, { name = "hand", ty = "&mod_api::Hand", value = "&hand" }]
+
+[[native.mixin]]
+id = "reach_block"
+target = "horizon_client::game::hand::Game<'_>::block_interaction_range"
+kind = "RETURN"
+helper = "src/mixin/player/reach_block.rs"
+bindings = [{ name = "value", ty = "f64", value = "$value" }]
+
+[[native.mixin]]
+id = "reach_entity"
+target = "horizon_client::game::hand::Game<'_>::entity_interaction_range"
+kind = "RETURN"
+helper = "src/mixin/player/reach_entity.rs"
+bindings = [{ name = "value", ty = "f64", value = "$value" }]
+
+[[native.mixin]]
+id = "multitask_use"
+target = "horizon_client::game::remote::interaction_actions::Game<'_>::remote_use_inner"
+kind = "HEAD"
+helper = "src/mixin/player/multitask_use.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "multitask_used"
+target = "horizon_client::game::remote::interaction_actions::Game<'_>::remote_use_inner"
+kind = "RETURN"
+helper = "src/mixin/player/multitask_used.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "multitask_attack"
+target = "horizon_client::game::remote::interaction_actions::Game<'_>::remote_continue_attack_inner"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.using.is_some()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/multitask_not.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "multitask_stop"
+target = "horizon_client::game::remote::<RemoteInputWorld as InteractionWorld>::queued_keys"
+kind = "RETURN"
+helper = "src/mixin/player/multitask_stop.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "world", ty = "&mut RemoteInputWorld<'_, '_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "multitask_using"
+target = "horizon_client::game::remote::<RemoteInputWorld as InteractionWorld>::using_item"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/multitask_using.rs"
+
+[[native.mixin]]
+id = "portals"
+target = "horizon_client::game::nether_portal::Game<'_>::client_portal_effect"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.screen.allowed_in_portal()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/portals.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "portals_keys"
+target = "horizon_client::game::nether_portal::Game<'_>::in_portal_transition"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/portals_keys.rs"
+
+[[native.mixin]]
+id = "potion_saver"
+target = "horizon_client::game::potions::client_tick_effects"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/potion_saver.rs"
+bindings = [{ name = "effects", ty = "&mut horizon_client::effects::PlayerEffects", value = "&mut *effects" }, { name = "darkness", ty = "&mut (f32, f32)", value = "&mut *darkness" }]
+
+[[native.mixin]]
+id = "no_rotate_head"
+target = "horizon_client::game::remote::Game<'_>::remote_teleport"
+kind = "HEAD"
+helper = "src/mixin/player/no_rotate_head.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "no_rotate_end"
+target = "horizon_client::game::remote::Game<'_>::remote_teleport"
+kind = "RETURN"
+helper = "src/mixin/player/no_rotate_end.rs"
+bindings = [{ name = "value", ty = "Result<()>", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "sending"
+target = "horizon_client::game::remote::Game<'_>::send_play"
+kind = "HEAD"
+helper = "src/mixin/player/sending.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "packet", ty = "&horizon_protocol::packets::play::Serverbound", value = "&packet" }]
+
+[[native.mixin]]
+id = "interact_block"
+target = "horizon_client::game::remote::interaction_prediction::Game<'_>::remote_use_item_on"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/interact_block.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "hand", ty = "Hand", value = "hand" }]
+
+[[native.mixin]]
+id = "interact_entity"
+target = "horizon_client::game::remote::interaction_prediction::Game<'_>::remote_use_entity"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/interact_entity.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "hand", ty = "Hand", value = "hand" }]
+
+[[native.mixin]]
+id = "trace_entity"
+target = "horizon_client::game::remote_vehicles::Game<'_>::crosshair_entity"
+kind = "RETURN"
+helper = "src/mixin/player/trace_entity.rs"
+bindings = [{ name = "value", ty = "Option<EntityPick>", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "trace_targeted"
+target = "horizon_client::game::hand::Game<'_>::entity_targeted"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/trace_targeted.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "trace_pick"
+target = "horizon_client::game::pick_entity::Game<'_>::pick_entity_hit"
+kind = "RETURN"
+helper = "src/mixin/player/trace_pick.rs"
+bindings = [{ name = "value", ty = "Option<Option<i32>>", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "liquid_pick"
+target = "horizon_client::game::Game<'_>::pick"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/liquid_pick.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "effect_status"
+target = "horizon_client::game::potions::Game<'_>::apply_effect_status"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.potions.effects.status()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_status.rs"
+bindings = [{ name = "value", ty = "horizon_client::effects::StatusFlags", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "effect_haste"
+target = "horizon_client::game::hand::Game<'_>::destroy_progress_for_state"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.potions.effects.haste_mining_factor()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_haste.rs"
+bindings = [{ name = "value", ty = "f32", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "effect_fatigue"
+target = "horizon_client::game::hand::Game<'_>::destroy_progress_for_state"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.potions.effects.mining_fatigue_scale()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_fatigue.rs"
+bindings = [{ name = "value", ty = "f32", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+[[native.mixin]]
+id = "effect_blindness"
+target = "horizon_client::game::melee::Game<'_>::critical_attack"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.potions.effects.get("blindness").is_some()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_blindness.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "effect_fire_resistance"
+target = "horizon_client::game::render_tick::Game<'_>::frame_fog"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'self.potions.effects.get("fire_resistance").is_some()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_fire_resistance.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "effect_poison"
+target = "horizon_client::game::native_hooks::Game<'_>::player_heart_kind"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'effects.get("poison").is_some()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_poison.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "effect_wither"
+target = "horizon_client::game::native_hooks::Game<'_>::player_heart_kind"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'effects.get("wither").is_some()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_wither.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "effect_regeneration"
+target = "horizon_client::game::hud::Game<'_>::hud_layers_into"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'effects.get("regeneration").is_some()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_regeneration.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "effect_hunger"
+target = "horizon_client::game::hud::Game<'_>::hud_layers_into"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = 'effects.get("hunger").is_some()'
+require = 1
+ordinal = 0
+helper = "src/mixin/player/effect_hunger.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+[[native.mixin]]
+id = "effect_fog_night"
+target = "horizon_client::game::render_tick::Game<'_>::fog_night_vision"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/effect_fog_night.rs"
+
+[[native.mixin]]
+id = "effect_fog_dark"
+target = "horizon_client::game::sculk::Game<'_>::darkness_fog"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/effect_fog_dark.rs"
+
+[[native.mixin]]
+id = "effect_night"
+target = "horizon_client::game::sculk::Game<'_>::night_vision_intensity"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/effect_night.rs"
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+# AirPlace, MiddleClickExtra
+[[native.mixin]]
+id = "interact_item"
+target = "horizon_client::game::remote::use_item::Game<'_>::remote_use_item"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/player/interact_item.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }, { name = "hand", ty = "Hand", value = "hand" }]
+
+[[native.mixin]]
+id = "using_stopped"
+target = "horizon_client::game::remote::Game<'_>::release_remote_use"
+kind = "RETURN"
+helper = "src/mixin/player/using_stopped.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "using_finished"
+target = "horizon_client::game::item_use::Game<'_>::remote_use_item_finished"
+kind = "HEAD"
+helper = "src/mixin/player/using_finished.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# AutoFish
+[[native.mixin]]
+id = "hook_ticked"
+target = "horizon_client::game::fishing::Game<'_>::tick_remote_hooks"
+kind = "RETURN"
+helper = "src/mixin/player/hook_state.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+# InteractBlockEvent: picking a block for a position setting
+[[native.mixin]]
+id = "use_block"
+target = "horizon_client::game::remote::interaction_prediction::Game<'_>::remote_use_item_on"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/use_block.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# JoinMultiplayerScreenMixin: "Logged in as" and the accounts screen show the player's own name.
+[[native.mixin]]
+id = "user_name"
+target = "horizon_client::game::native_hooks::client_tick_pre::Game<'_>::native_client_tick_pre"
+kind = "HEAD"
+helper = "src/mixin/gui/user_name.rs"
+
+# ModMenuIntegration.getModConfigScreenFactory: Config in Options > Mods is the Modules screen,
+# and closing it goes back there.
+[[native.mixin]]
+id = "draft_chat"
+target = "horizon_client::game::chat::Game<'_>::begin_chat_screen"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/gui/draft_chat.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "self" },
+    { name = "initial", ty = "&str", value = "initial" },
+    { name = "is_draft", ty = "bool", value = "is_draft" },
+]
+
+[[native.mixin]]
+id = "open_config_screen"
+target = "horizon_client::game::native_hooks::Game<'_>::native_settings_refresh"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/gui/open_config_screen.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "i", ty = "usize", value = "i" },
+]
+
+[[native.mixin]]
+id = "close_config_screen"
+target = "horizon_client::game::native_hooks::Game<'_>::close_mod_screen"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/gui/close_config_screen.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# NameProtect's skin half, and the skin of Meteor's fake players
+[[native.mixin]]
+id = "skins_start"
+target = "horizon_client::game::remote::Game<'_>::update_remote_skins"
+kind = "HEAD"
+helper = "src/mixin/player/skins_start.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "skins_end"
+target = "horizon_client::game::remote::Game<'_>::update_remote_skins"
+kind = "RETURN"
+helper = "src/mixin/player/skins_end.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# EntityControl
+[[native.mixin]]
+id = "mount_tick"
+target = "horizon_client::game::remote_vehicles::Game<'_>::drive_mount"
+kind = "BEFORE_CALL"
+selector = "self.with_client_motion_random"
+require = 1
+ordinal = 0
+helper = "src/mixin/movement/mount_tick.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "m", ty = "&mut Mob", value = "$local_mut:mob:0" },
+]
+
+[[native.mixin]]
+id = "mount_ticked"
+target = "horizon_client::game::remote_vehicles::Game<'_>::drive_mount"
+kind = "BEFORE_CALL"
+selector = "self.mobs.insert"
+require = 1
+ordinal = 0
+helper = "src/mixin/movement/mount_ticked.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "m", ty = "&mut Mob", value = "$local_mut:mob:0" },
+]
+
+[[native.mixin]]
+id = "boat_tick"
+target = "horizon_client::game::boats::Game<'_>::tick_boat"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/boat_tick.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "b", ty = "&mut Boat", value = "&mut b" },
+    { name = "controlled", ty = "bool", value = "controlled" },
+]
+
+[[native.mixin]]
+id = "mount_ride"
+target = "horizon_client::game::remote_vehicles::Game<'_>::remote_ride"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/mount_ride.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "keys", ty = "Keys", value = "keys" },
+    { name = "window", ty = "i32", value = "sprint_window" },
+]
+
+[[native.mixin]]
+id = "mount_drives"
+target = "horizon_client::game::remote_vehicles::Game<'_>::drives"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/mount_drives.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "m", ty = "&Mob", value = "m" },
+]
+
+[[native.mixin]]
+id = "mount_jumpable"
+target = "horizon_client::game::mounts::Game<'_>::jumpable_mount_id"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/mount_jumpable.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+]
+
+[[native.mixin]]
+id = "mount_charge"
+target = "horizon_client::game::mounts::Game<'_>::charge_mount_jump"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/mount_charge.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "i", ty = "usize", value = "i" },
+    { name = "keys", ty = "Keys", value = "keys" },
+]
+
+[[native.mixin]]
+id = "mob_takes"
+target = "horizon_client::game::remote_mob_use::Game<'_>::remote_mob_takes"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/mob_takes.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "i", ty = "usize", value = "i" },
+    { name = "hand", ty = "Hand", value = "hand" },
+]
+
+[[native.mixin]]
+id = "mob_would_take"
+target = "horizon_client::game::remote_mob_use::Game<'_>::remote_mob_would_take"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/movement/mob_would_take.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "i", ty = "usize", value = "i" },
+    { name = "hand", ty = "Hand", value = "hand" },
+]
+
+# Modules switched between ticks: by a key, a click, the click GUI, a chat line, a join
+
+[[native.mixin]]
+id = "arm_key"
+target = "horizon_client::game::native_hooks::input_key::Game<'_>::native_input_key"
+kind = "HEAD"
+helper = "src/mixin/world/arm_event.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "arm_mouse"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_mouse_button_pre"
+kind = "HEAD"
+helper = "src/mixin/world/arm_event.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "arm_chat"
+target = "horizon_client::game::native_hooks::client_chat::Game<'_>::native_client_chat"
+kind = "HEAD"
+helper = "src/mixin/world/arm_event.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "arm_frame"
+target = "horizon_client::game::native_hooks::render_frame_post::Game<'_>::native_render_frame_post"
+kind = "HEAD"
+helper = "src/mixin/world/arm_event.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "arm_join"
+target = "horizon_client::game::native_hooks::client_player_logging_in::Game<'_>::native_client_player_logging_in"
+kind = "HEAD"
+helper = "src/mixin/world/arm_event.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "arm_leave"
+target = "horizon_client::game::native_hooks::client_player_logging_out::Game<'_>::native_client_player_logging_out"
+kind = "HEAD"
+helper = "src/mixin/world/arm_event.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+# MinecraftMixin.setTitle
+[[native.mixin]]
+id = "window_title"
+target = "horizon_client::game::split::windows::Split::title"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/gui/window_title.rs"
+bindings = []
+
+# TimeChanger and WeatherChanger: the server's packets leave the clock and the weather alone
+[[native.mixin]]
+id = "time_packet"
+target = "horizon_client::game::remote::apply_packet::Game<'_>::apply_packet_body"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/time_packet.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "packet", ty = "&C", value = "&packet" },
+
+]
+
+# Blur, Chams and PopChams (src/modules/render/): the entities as the game builds them, and what is
+# drawn over the world and the hand
+[[native.module]]
+id = "meteor_chams"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_chams"
+source = "src/native/chams.rs"
+
+# ESP's and StorageESP's Shader mode, ESP's Wireframe mode
+[[native.module]]
+id = "meteor_esp"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_esp"
+source = "src/native/esp.rs"
+
+[[native.module]]
+id = "meteor_outline"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_outline"
+source = "src/native/outline.rs"
+
+[[native.mixin]]
+id = "esp_outline"
+target = "horizon_client::game::glowing::Game<'_>::mark_outline"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/esp_outline.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "vertices", ty = "&[Vertex]", value = "vertices" },
+    { name = "rgb", ty = "u32", value = "rgb" },
+]
+
+[[native.mixin]]
+id = "chams_arm_start"
+target = "horizon_client::game::frame_geometry::Game<'_>::first_person_arm"
+kind = "HEAD"
+helper = "src/mixin/render/chams_arm_start.rs"
+bindings = [{ name = "out", ty = "&[horizon_client_render::render_geometry::Vertex]", value = "&*out" }]
+
+[[native.mixin]]
+id = "chams_arm"
+target = "horizon_client::game::frame_geometry::Game<'_>::first_person_arm"
+kind = "RETURN"
+helper = "src/mixin/render/chams_arm.rs"
+bindings = [{ name = "value", ty = "()", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "self" }, { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" }]
+
+[[native.mixin]]
+id = "chams_culling"
+target = "horizon_client::game::entity_culling::Game<'_>::entity_culling_mode"
+kind = "RETURN"
+helper = "src/mixin/render/chams_culling.rs"
+bindings = [{ name = "value", ty = "EntityCullingMode", value = "$value" }]
+
+[[native.mixin]]
+id = "chams_tag"
+target = "horizon_client::game::names::name_tag_at"
+kind = "RETURN"
+helper = "src/mixin/render/chams_tag.rs"
+bindings = [{ name = "value", ty = "glam::DVec3", value = "$value" }, { name = "mob", ty = "&horizon_client::mobs::Mob", value = "m" }]
+
+[[native.mixin]]
+id = "render_needs"
+target = "horizon_mod_render::render::render_needs"
+kind = "HEAD"
+helper = "src/mixin/render/render_needs.rs"
+bindings = [{ name = "needs", ty = "&mut RenderNeeds", value = "&mut *needs" }]
+
+[[native.mixin]]
+id = "world_drawn"
+target = "horizon_mod_render::render::world_drawn"
+kind = "HEAD"
+helper = "src/mixin/render/world_drawn.rs"
+bindings = [{ name = "world", ty = "&mut WorldDrawn<'_>", value = "&mut *world" }]
+
+[[native.mixin]]
+id = "hand_drawn"
+target = "horizon_mod_render::render::hand_drawn"
+kind = "HEAD"
+helper = "src/mixin/render/hand_drawn.rs"
+bindings = [{ name = "hand", ty = "&mut HandDrawn<'_>", value = "&mut *hand" }]
+
+# Settings the game's own state follows
+[[native.module]]
+id = "meteor_sync"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_sync"
+source = "src/native/sync.rs"
+
+# Xray and Wall Hack
+[[native.module]]
+id = "meteor_terrain"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_terrain"
+source = "src/native/terrain.rs"
+
+[[native.mixin]]
+id = "chams_cpu_models"
+target = "horizon_client::game::creatures::Game<'_>::skinning"
+kind = "RETURN"
+helper = "src/mixin/render/chams_cpu_models.rs"
+bindings = [{ name = "value", ty = "bool", value = "$value" }]
+
+# BetterTooltips: books opened from their tooltip, and its Hide Flags
+[[native.module]]
+id = "meteor_books"
+file = "crates/horizon-client/src/game/interface/books.rs"
+name = "meteor_books"
+source = "src/native/books.rs"
+
+[[native.mixin]]
+id = "tooltip_bundle"
+target = "horizon_client::game::stations::tooltip::Game<'_>::draw_stack_tooltip_with"
+kind = "WRAP_OPERATION"
+selector = "self.gather_tooltip_components"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/tooltip_bundle.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "$receiver" },
+    { name = "stack", ty = "&ItemStack", value = "$arg0" },
+    { name = "lines", ty = "Vec<(horizon_client::text::Text, u32)>", value = "$arg1" },
+    { name = "images", ty = "Vec<TooltipImage>", value = "$arg2" },
+    { name = "screen", ty = "(f32, f32)", value = "$arg3" },
+    { name = "operation", ty = "impl FnOnce(&mut Game<'_>, &ItemStack, Vec<(horizon_client::text::Text, u32)>, Vec<TooltipImage>, (f32, f32)) -> Option<Vec<Element>>", value = "$operation" },
+]
+
+[[native.mixin]]
+id = "tooltip_lines"
+target = "horizon_client::game::stations::Game<'_>::stack_tooltip_lines"
+kind = "WRAP_OPERATION"
+selector = "self.build_stack_tooltip_lines"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/tooltip_lines.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "$receiver" },
+    { name = "stack", ty = "&ItemStack", value = "$arg0" },
+    { name = "nested", ty = "bool", value = "$arg1" },
+    { name = "creative", ty = "bool", value = "$arg2" },
+    { name = "advanced", ty = "bool", value = "$arg3" },
+    { name = "mod_callbacks", ty = "bool", value = "$arg4" },
+    { name = "operation", ty = "impl FnOnce(&Game<'_>, &ItemStack, bool, bool, bool, bool) -> Vec<(horizon_client::text::Text, u32)>", value = "$operation" },
+]
+
+# BetterTab's size and column height
+[[native.module]]
+id = "meteor_tab"
+file = "crates/horizon-client/src/game/network/remote/mod.rs"
+name = "meteor_tab"
+source = "src/native/tab.rs"
+
+[[native.mixin]]
+id = "tab_list"
+target = "horizon_client::game::scoreboard::Game<'_>::draw_tab_list"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/tab_list.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+# BetterChat's player heads
+[[native.mixin]]
+id = "chat_draw"
+target = "horizon_client::game::chat::Game<'_>::draw_chat"
+kind = "BEFORE_CALL"
+selector = "self.ui.chat.draw_at"
+require = 1
+ordinal = 0
+cancellable = true
+helper = "src/mixin/misc/chat_draw.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+    { name = "now", ty = "f32", value = "$local:now:0" },
+    { name = "focused", ty = "bool", value = "$local:focused:0" },
+    { name = "offset", ty = "[f32; 2]", value = "$local:offset:0" },
+]
+
+[[native.mixin]]
+id = "chat_recent"
+target = "horizon_client_render::chat::Chat::add_recent"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/chat_recent.rs"
+bindings = [{ name = "chat", ty = "&mut Chat", value = "&mut *self" }, { name = "message", ty = "&str", value = "message" }]
+
+# Proxies
+[[native.mixin]]
+id = "proxy_dial"
+target = "horizon_client_lib::net::open_server_socket"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/misc/proxy_dial.rs"
+bindings = [
+    { name = "host", ty = "&str", value = "host" },
+    { name = "port", ty = "u16", value = "port" },
+    { name = "timeout", ty = "Duration", value = "timeout" },
+    { name = "relayed", ty = "bool", value = "relayed" },
+]
+
+[[native.mixin]]
+id = "splash"
+target = "horizon_client::game::resource_tables::Game<'_>::new_title"
+kind = "MODIFY_ARG"
+selector = "Title::new"
+require = 1
+ordinal = 0
+argument = 2
+helper = "src/mixin/gui/splash.rs"
+bindings = [{ name = "value", ty = "&str", value = "$value" }]
+
+# Collisions
+[[native.mixin]]
+id = "player_border"
+target = "horizon_client::game::commands::terrain_cmds::Game<'_>::player_border"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/world/player_border.rs"
+bindings = [{ name = "game", ty = "&mut Game<'_>", value = "&mut *self" }]
+
+[[native.mixin]]
+id = "player_collisions"
+target = "horizon_client::game::ghasts::Game<'_>::player_entity_collisions"
+kind = "RETURN"
+helper = "src/mixin/world/player_collisions.rs"
+bindings = [{ name = "value", ty = "Vec<Aabb>", value = "$value" }, { name = "game", ty = "&Game<'_>", value = "&*self" }]
+
+# Ambience's lightning colour
+[[native.mixin]]
+id = "lightning"
+target = "horizon_client::game::lightning::Game<'_>::drawn_bolts"
+kind = "RETURN"
+helper = "src/mixin/render/lightning.rs"
+bindings = [{ name = "value", ty = "Vec<horizon_client::gfx::lightning::Bolt>", value = "$value" }]
+
+[[native.mixin]]
+id = "own_name"
+target = "horizon_client::game::names::Game<'_>::own_name_tag"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.own_profile_name()"
+require = 1
+ordinal = 0
+helper = "src/mixin/render/own_name.rs"
+bindings = [{ name = "value", ty = "String", value = "$value" }]
+
+[[native.mixin]]
+id = "no_block_entities"
+target = "horizon_client::game::piston_carry_state::Game<'_>::live_block_entity_render"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixin/render/no_block_entities.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "pos", ty = "[i32; 3]", value = "pos" },
+    { name = "state", ty = "u32", value = "state" },
+]

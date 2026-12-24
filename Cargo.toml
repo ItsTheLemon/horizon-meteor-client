@@ -1,0 +1,15 @@
+[package]
+name = "mod-meteor-client"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+fancy-regex = "0.14"
+flate2 = "1"
+ttf-parser = "0.25"
+ab_glyph_rasterizer = "0.1"
+zune-jpeg = "0.4"
+
+[package.metadata.horizon]
+sdk = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
