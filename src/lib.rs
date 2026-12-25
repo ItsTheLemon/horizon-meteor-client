@@ -17,6 +17,7 @@ pub mod interact;
 pub mod inv;
 pub mod json;
 pub mod keys;
+pub mod listeners;
 pub mod legacy_packets;
 pub mod mobs;
 pub mod module;
@@ -38,6 +39,7 @@ pub mod title_screen;
 pub mod utils;
 
 /// Called by the mixin helpers of `src/mixin/render`.
+pub use fancy_regex;
 pub use modules::render::tab;
 pub mod freecam {
     pub use crate::modules::render::freecam_aim as aim;
@@ -180,8 +182,13 @@ impl Hooks for MeteorClient {
         cancel.then_some(mod_api::ScreenOpening::Cancel)
     }
 
-    fn render_frame_post(&self, host: &mut dyn ClientHost, _event: &mut mod_api::RenderFramePostEvent) {
+    fn render_frame_post(&self, host: &mut dyn ClientHost, event: &mut mod_api::RenderFramePostEvent) {
         gui::apply(host);
+        if host.local_player().is_some() && motion::me().is_some() {
+            let frame = module::Frame { delta: event.elapsed.as_secs_f64(), partial: event.partial_tick };
+            listeners::all().iter().filter_map(|l| l.frame).for_each(|f| f(host, frame));
+            modules::each_active(|m, b| b.frame(m, &mut *host, frame));
+        }
         modules::misc::inventory_tweaks::frame(host);
         modules::misc::packet_logger::frame(host);
         modules::misc::server_spoof::frame();
@@ -349,6 +356,7 @@ impl Hooks for MeteorClient {
         }
         gui::open_commands_tick(host);
         modules::combat::auto_log::health_listener(host);
+        listeners::all().iter().filter_map(|l| l.tick_post).for_each(|f| f(host));
         modules::each_active(|m, b| b.tick_post(m, &mut *host));
         commands::tick_post(host);
         file_dialog::tick(host);
@@ -402,10 +410,14 @@ impl Hooks for MeteorClient {
             return Flow::Cancel;
         }
         systems::hud::get().key(&key, if event.pressed { KeyAction::Press } else { KeyAction::Release });
-        modules::each_active(|m, b| b.mouse_button(m, &mut *host, &key, event.pressed));
+        let mut cancelled = false;
+        modules::each_active(|m, b| {
+            b.mouse_button(m, &mut *host, &key, event.pressed);
+            cancelled |= b.mouse_click(m, &mut *host, &key, event.pressed);
+        });
         input(host, &key, 0, event.pressed);
         game::event_ends();
-        Flow::Continue
+        if cancelled { Flow::Cancel } else { Flow::Continue }
     }
 
     /// `Minecraft.handleKeybinds` reads the held keys after the tick's clicks; Horizon reads them

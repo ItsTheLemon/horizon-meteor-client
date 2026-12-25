@@ -36,6 +36,20 @@ impl Gear {
     }
 }
 
+/// What `LivingEntityRenderer.extractRenderState` reads: pairs are the last tick's value and this one's.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pose {
+    pub limb_position: f32,
+    pub limb_speed: [f32; 2],
+    pub body_yaw: [f32; 2],
+    pub head_yaw: [f32; 2],
+    pub pitch: [f32; 2],
+    pub age: u32,
+    pub visually_swimming: bool,
+    pub crouching: bool,
+    pub fall_flying: bool,
+}
+
 /// One mob, or another player. `gear` is in the game's slot order: main hand, off hand, feet,
 /// legs, chest, head, body, saddle.
 pub struct Mob {
@@ -50,6 +64,7 @@ pub struct Mob {
     pub creepy: bool,
     pub hurt_time: i32,
     pub death_time: i32,
+    pub pose: Pose,
     /// The client tick of this copy.
     pub seen: i64,
 }
@@ -63,6 +78,8 @@ struct Synced {
     living_flags: i8,
     /// The client tick the item in use was started.
     using_since: i64,
+    /// The client tick of its last `ClientboundDamageEventPacket`.
+    damaged: Option<i64>,
 }
 
 thread_local! {
@@ -87,6 +104,15 @@ pub fn living_flags(id: u32, flags: i8) {
         }
         s.living_flags = flags;
     });
+}
+
+pub fn note_damage(id: u32) {
+    SYNCED.with_borrow_mut(|m| m.entry(id).or_default().damaged = Some(TICK.get()));
+}
+
+/// `LivingEntity.getLastDamageSource() != null`: it is forgotten after 40 ticks.
+pub fn recently_damaged(e: EntityRef) -> bool {
+    SYNCED.with_borrow(|m| m.get(&e.id())?.damaged).is_some_and(|at| TICK.get() - at <= 40)
 }
 
 pub(crate) fn tick() {
@@ -210,6 +236,14 @@ fn slot(s: EquipmentSlot) -> usize {
         EquipmentSlot::Saddle => 7,
         _ => 6,
     }
+}
+
+/// How a player stands and walks as of its last tick.
+pub fn pose(host: &dyn ClientHost, e: EntityRef) -> Option<Pose> {
+    if crate::utils::me(host) == Some(e) {
+        return crate::game::own_pose();
+    }
+    read(e, |m| m.pose)
 }
 
 fn read<T>(e: EntityRef, f: impl FnOnce(&Mob) -> T) -> Option<T> {

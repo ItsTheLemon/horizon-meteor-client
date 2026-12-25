@@ -472,6 +472,7 @@ pub fn break_delta(slot: u8, pos: [i32; 3]) -> f32 {
 pub fn use_packet(pos: [i32; 3], face: [i32; 3], cursor: [f32; 3]) {
     call(|g, o| (o.use_packet)(g, pos, face, cursor));
 }
+/// `action`: 0 starts, 1 changes the face, 2 aborts, 3 stops (26.3's `ServerboundPlayerActionPacket.Action`).
 pub fn destroy_action(pos: [i32; 3], face: [i32; 3], action: u8) {
     call(|g, o| (o.destroy_action)(g, pos, face, action));
 }

@@ -451,7 +451,7 @@ fn modules_screen(th: &Theme, root: &mut Stack, win: [f64; 2]) {
     let hidden = config.hidden_modules.get();
     let all = crate::modules::all();
     let mut controller = Controller { base: Base::default(), cells: Vec::new(), win };
-    for category in Category::ALL {
+    for category in Category::all() {
         let list: Vec<_> = all
             .iter()
             .filter(|m| m.info.category == category && !hidden.iter().any(|h| h == m.info.name))

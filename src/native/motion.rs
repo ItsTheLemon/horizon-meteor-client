@@ -1297,6 +1297,7 @@ fn view(packet: &S) -> Option<hooks::Out> {
         S::Attack(p) => Out::Attack { id: p.id },
         S::UseItem(p) => Out::UseItem { offhand: p.hand == 1, sequence: p.sequence, rot: [p.yaw, p.pitch] },
         S::UseItemOn(p) => Out::UseItemOn { offhand: p.hand == 1, sequence: p.sequence, pos: p.pos },
+        S::SetCarriedItem(p) => Out::Carried { slot: i32::from(p.slot) },
         _ => return None,
     })
 }
@@ -1323,6 +1324,7 @@ fn outgoing(out: hooks::Out, of: Option<&S>) -> Option<S> {
             S::UseItem(play::UseItem { hand: offhand.into(), sequence, yaw: rot[0], pitch: rot[1] })
         }
         Out::UseItemOn { .. } => of?.clone(),
+        Out::Carried { slot } => S::SetCarriedItem(play::SetCarriedItem { slot: slot as _ }),
     })
 }
 
@@ -1374,6 +1376,7 @@ thread_local! {
     static SENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static APPLYING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static STATE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static POSITION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// HEAD of `Game::send_play_body`.
@@ -1384,8 +1387,17 @@ pub fn on_send(game: &Game<'_>, packet: &S) -> std::ops::ControlFlow<bool> {
     if SENDING.get() || game.remote.is_none() {
         return std::ops::ControlFlow::Continue(());
     }
+    if let S::AcceptTeleportation(p) = packet {
+        hooks::teleport_accepted([p.yaw, p.pitch]);
+    }
     let Some(before) = view(packet) else { return std::ops::ControlFlow::Continue(()) };
     let mut out = before;
+    // `sendPosition` sends one packet: the first move of the state's own
+    if let (hooks::Out::Move(m), true) = (before, STATE.get() && game.riding.is_none() && !POSITION.get()) {
+        POSITION.set(true);
+        let Some(m) = hooks::send_position(m) else { return std::ops::ControlFlow::Break(false) };
+        out = hooks::Out::Move(m);
+    }
     if !hooks::sending(&mut out) {
         return std::ops::ControlFlow::Break(false);
     }
@@ -1463,6 +1475,7 @@ pub fn on_send_state(game: &mut Game<'_>, input: u8) -> std::ops::ControlFlow<()
     }
     hooks::send_movement(true);
     STATE.set(true);
+    POSITION.set(false);
     game.remote_send_state_body(if hooks::send_sneaking() || mod_meteor_client::keys::shift_forced() { input | 32 } else { input });
     STATE.set(false);
     hooks::send_movement(false);

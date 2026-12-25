@@ -74,7 +74,16 @@ pub struct Ops {
     pub viewing_inventory: fn(*mut ()) -> bool,
     /// `Component.getString()` of a component's NBT.
     pub plain: fn(*mut (), &Tag) -> String,
+    /// `Tag.toString()`, and `TagParser` the other way.
+    pub to_snbt: fn(&Tag) -> String,
+    pub parse_snbt: fn(&str) -> Option<Tag>,
+    pub nbt_path: fn(&str, &Tag) -> Result<Vec<Tag>, PathFault>,
+    /// Every data component type.
+    pub component_ids: fn() -> &'static [&'static str],
 }
+
+/// Why `NbtPath.of` refused a path: a translation key, its arguments and the byte it stopped at.
+pub type PathFault = (&'static str, Vec<String>, usize);
 
 /// What `.server` tells of `mc.getCurrentServer()` and the level.
 #[derive(Default)]
@@ -295,6 +304,21 @@ pub fn frame_item(id: u32) -> Option<Compound> {
 pub fn plain(text: &Tag) -> Option<String> {
     call(|g, o| (o.plain)(g, text))
 }
+/// `Tag.toString()`.
+pub fn to_snbt(tag: &Tag) -> String {
+    call(|_, o| (o.to_snbt)(tag)).unwrap_or_default()
+}
+/// `TagParser.parseTag`; None when there is more after the tag.
+pub fn parse_snbt(text: &str) -> Option<Tag> {
+    call(|_, o| (o.parse_snbt)(text)).flatten()
+}
+/// `NbtPath.of(path).get(tag)`; nothing found is an empty list.
+pub fn nbt_path(path: &str, tag: &Tag) -> Result<Vec<Tag>, PathFault> {
+    call(|_, o| (o.nbt_path)(path, tag)).unwrap_or_else(|| Ok(Vec::new()))
+}
+pub fn component_ids() -> &'static [&'static str] {
+    call(|_, o| (o.component_ids)()).unwrap_or_default()
+}
 pub fn view_inventory(items: Vec<Option<Compound>>) {
     call(|g, o| (o.view_inventory)(g, items));
 }
@@ -325,9 +349,24 @@ pub fn received(host: &mut dyn ClientHost, packet: Received<'_>) {
     }
 }
 
-/// Whether a module looks at every packet: packet-canceller, packet-logger, or anti-packet-kick's log.
+thread_local! {
+    static PACKET_MODULES: std::cell::RefCell<Vec<&'static str>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Lets a module of another mod hear `packet_arrives` and `packet_leaves`: packets are only looked at for the modules
+/// that asked for them.
+pub fn watch_packets(module: &'static str) {
+    PACKET_MODULES.with_borrow_mut(|all| all.push(module));
+}
+
+/// Whether a module looks at every packet: packet-canceller, packet-logger, anti-packet-kick's log, or one that asked
+/// for them.
 pub fn watches_packets() -> bool {
-    crate::modules::misc::anti_packet_kick::logs() || ["packet-canceller", "packet-logger"].iter().any(|n| crate::modules::get(n).is_some_and(|m| m.subscribed.get()))
+    let on = |n: &&str| crate::modules::get(n).is_some_and(|m| m.subscribed.get());
+    crate::modules::misc::anti_packet_kick::logs()
+        || ["packet-canceller", "packet-logger"].iter().any(|n| on(n))
+        || PACKET_MODULES.with_borrow(|all| all.iter().any(|n| on(n)))
 }
 
 /// `PacketEvent.Receive` as a packet comes in; true: cancelled, and no later module hears of it.

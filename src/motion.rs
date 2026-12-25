@@ -177,6 +177,8 @@ pub enum Out {
     Attack { id: i32 },
     UseItem { offhand: bool, sequence: i32, rot: [f32; 2] },
     UseItemOn { offhand: bool, sequence: i32, pos: [i32; 3] },
+    /// `ServerboundSetCarriedItemPacket`.
+    Carried { slot: i32 },
 }
 
 pub const START_SPRINTING: i32 = 1;
@@ -594,7 +596,9 @@ fn post(mut f: impl FnMut(&crate::module::Module, &mut dyn Behaviour, Me)) {
 
 /// Whether the player's tick needs Meteor's mixins: a movement module is on.
 pub fn needed() -> bool {
-    elytra_fly::listening() || modules::world::collisions::listening() || modules::active().iter().any(|m| m.info.category == crate::module::Category::Movement)
+    elytra_fly::listening() || modules::world::collisions::listening() || modules::active().iter().any(|m| {
+        m.info.category == crate::module::Category::Movement || m.behaviour.try_borrow().is_ok_and(|b| b.moves_player())
+    })
 }
 
 pub fn player_move(movement: [f64; 3], shared: bool) -> [f64; 3] {
@@ -608,9 +612,26 @@ pub fn player_move(movement: [f64; 3], shared: bool) -> [f64; 3] {
     e.movement
 }
 
+thread_local! {
+    static FILTERS: RefCell<Vec<fn(&Out) -> bool>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A `PacketEvent.Send` handler of another mod that also hears what is sent from inside its own module's
+/// events, when [`Behaviour::packet_sending`] of that module is not called. False cancels the packet.
+pub fn filter_sending(filter: fn(&Out) -> bool) {
+    FILTERS.with_borrow_mut(|all| {
+        if !all.iter().any(|f| std::ptr::fn_addr_eq(*f, filter)) {
+            all.push(filter);
+        }
+    });
+}
+
 /// `PacketEvent.Send`: false cancels it.
 pub fn sending(packet: &mut Out) -> bool {
     no_fall::note_use(packet);
+    if !FILTERS.with_borrow(Clone::clone).iter().all(|f| f(packet)) {
+        return false;
+    }
     let mut go = true;
     post(|m, b, me| {
         if go && !b.packet_sending(m, me, packet) {
@@ -620,9 +641,25 @@ pub fn sending(packet: &mut Out) -> bool {
     go
 }
 
+/// The move the game itself is about to send (`LocalPlayer.sendPosition`), for a mixin on that call.
+pub fn send_position(packet: Move) -> Option<Move> {
+    let Some(me) = me() else { return Some(packet) };
+    crate::listeners::all().iter().filter_map(|l| l.send_position).try_fold(packet, |p, f| f(me, p))
+}
+
 /// `PacketEvent.Sent`.
 pub fn sent(packet: &Out) {
+    if let Some(me) = me() {
+        crate::listeners::all().iter().filter_map(|l| l.sent).for_each(|f| f(me, packet));
+    }
     post(|m, b, me| b.packet_sent(m, me, packet));
+}
+
+/// The answer to a teleport, which tells the server the look without a move packet.
+pub fn teleport_accepted(rot: [f32; 2]) {
+    if let Some(me) = me() {
+        crate::listeners::all().iter().filter_map(|l| l.teleport_accepted).for_each(|f| f(me, rot));
+    }
 }
 
 /// `PacketEvent.Receive`: false cancels it.
@@ -648,6 +685,9 @@ pub fn interact_item(offhand: bool) -> Option<bool> {
 
 /// `SendMovementPacketsEvent.Pre` / `Post`.
 pub fn send_movement(pre: bool) {
+    if let Some(me) = me() {
+        crate::listeners::all().iter().filter_map(|l| l.send_movement).for_each(|f| f(me, pre));
+    }
     post(|m, b, me| if pre { b.send_movement_pre(m, me) } else { b.send_movement_post(m, me) });
 }
 

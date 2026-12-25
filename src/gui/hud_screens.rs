@@ -383,7 +383,7 @@ fn add_page(x: i32, y: i32) -> Page {
 
 fn add_list(filter: &str, first: &First, x: i32, y: i32) -> VList {
     let mut items = Vec::new();
-    for info in hud::get().infos.values() {
+    for info in hud::get().infos.borrow().values() {
         if !info.presets.is_empty() && !filter.is_empty() {
             for p in &info.presets {
                 let title = format!("{}  -  {}", info.title, p.title);

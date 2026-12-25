@@ -3,7 +3,7 @@ use crate::module::{Behaviour, Category, Info, Module};
 use crate::player::{HORIZONTAL, add};
 use crate::settings::{ListOf, Setting, Settings, boolean, double, int, list};
 use crate::{damage, game, inv, player, utils};
-use mod_api::{ClientHost, ItemStack, HostBlockStates, StateCollision, Tag};
+use mod_api::{ClientHost, ItemStack, HostBlockStates, StateCollision};
 
 struct Quiver {
     effects: Setting<Vec<String>>,
@@ -61,24 +61,6 @@ pub fn register() {
             }
         },
     );
-}
-
-/// `PotionContents.getAllEffects().iterator().next()`: the potion's first effect, else the first of its own.
-fn first_effect(host: &dyn ClientHost, stack: &ItemStack) -> Option<String> {
-    let text = |t: &Tag| -> Option<String> {
-        if let Tag::String(s) = t { Some(s.to_string_lossy().to_string()) } else { None }
-    };
-    let contents = match inv::component(host, stack, "minecraft:potion_contents")? {
-        Tag::Compound(c) => c,
-        other => return game::potion_effect(&text(&other)?),
-    };
-    let field = |name: &str| contents.iter().find(|(k, _)| k.to_string_lossy() == name).map(|(_, v)| v);
-    if let Some(effect) = field("potion").and_then(text).and_then(|p| game::potion_effect(&p)) {
-        return Some(effect);
-    }
-    let Some(Tag::List(own)) = field("custom_effects") else { return None };
-    let Some(Tag::Compound(first)) = own.iter().next() else { return None };
-    first.iter().find(|(k, _)| k.to_string_lossy() == "id").and_then(|(_, v)| text(v))
 }
 
 /// `hasCollision` of the block, which is of all its states: whether any of them has a shape.
@@ -164,7 +146,7 @@ impl Behaviour for Quiver {
             }
             let stack = inv::stack(host, i);
             let Some(stack) = stack.filter(|s| inv::is(host, Some(s), "minecraft:tipped_arrow")) else { continue };
-            let Some(effect) = first_effect(host, &stack) else { continue };
+            let Some(effect) = inv::potion_effects(host, &stack).into_iter().next() else { continue };
             if self.effects.with(|e| e.contains(&effect))
                 && !used.contains(&effect)
                 && (!self.check_effects.get() || damage::effect(host, me, &effect).is_none())

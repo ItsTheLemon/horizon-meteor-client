@@ -9,7 +9,7 @@ fn meteor_drop_click(game: &Game<'_>, ops: &[(Option<usize>, i32, horizon_client
                 Some(slot) if input == horizon_client::menu::Input::Throw => game.slot_view(slot),
                 Some(_) => None,
             };
-            if stack.is_some_and(|s| drop_item(&s.item)) {
+            if stack.is_some_and(|s| drop_item(&s.item) || crate::game::remote::meteor_misc::misc_keeps(game, &s)) {
                 return ::core::ops::ControlFlow::Break(true);
             }
         }

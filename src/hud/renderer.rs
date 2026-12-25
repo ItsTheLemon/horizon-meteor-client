@@ -200,6 +200,13 @@ impl<'a> HudRenderer<'a> {
     pub fn entity(&mut self, e: EntityRef, x: i32, y: i32, w: i32, h: i32, yaw: f32, pitch: f32) {
         self.queue.entity(e, [x, y, w, h], [yaw, pitch]);
     }
+    /// `PlayerFaceExtractor`: a player's face, turned about its corner.
+    pub fn face(&mut self, uuid: u128, x: f64, y: f64, size: f64, degrees: f32) {
+        use mod_api::client::hud_layout::PoseOp;
+        self.queue.push(vec![PoseOp::Translate(x as f32, y as f32), PoseOp::Rotate(degrees.to_radians())]);
+        self.queue.head(uuid, 0.0, 0.0, size);
+        self.queue.pop();
+    }
     /// A map as the game's GUI draws one.
     pub fn map(&mut self, id: i32, x: f64, y: f64, scale: f64) {
         super::map::draw(&mut self.queue, id, x, y, scale);

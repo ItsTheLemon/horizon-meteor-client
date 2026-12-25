@@ -313,7 +313,7 @@ pub struct Hud {
     pub active: Rc<Cell<bool>>,
     pub settings: Settings,
     /// By name, as Java's `TreeMap`.
-    pub infos: BTreeMap<&'static str, Rc<Info>>,
+    pub infos: RefCell<BTreeMap<&'static str, Rc<Info>>>,
     pub custom_font: Setting<bool>,
     hide_in_menus: Setting<bool>,
     pub text_scale: Setting<f64>,
@@ -321,6 +321,8 @@ pub struct Hud {
     pub border: Setting<i32>,
     pub snapping_range: Setting<i32>,
     elements: RefCell<Vec<Rc<Element>>>,
+    /// Saved elements of a mod that has not added them yet, and where they go.
+    missing: RefCell<Vec<(usize, Compound)>>,
     reset_to_default: Cell<bool>,
 }
 
@@ -354,7 +356,7 @@ impl Hud {
         Hud {
             active,
             settings,
-            infos: crate::hud::infos().into_iter().map(|i| (i.name, Rc::new(i))).collect(),
+            infos: RefCell::new(crate::hud::infos().into_iter().map(|i| (i.name, Rc::new(i))).collect()),
             custom_font,
             hide_in_menus,
             text_scale,
@@ -362,11 +364,30 @@ impl Hud {
             border,
             snapping_range,
             elements: RefCell::default(),
+            missing: RefCell::default(),
             reset_to_default: Cell::new(false),
         }
     }
     pub fn elements(&self) -> Vec<Rc<Element>> {
         self.elements.borrow().clone()
+    }
+    fn info(&self, name: &str) -> Rc<Info> {
+        self.infos.borrow()[name].clone()
+    }
+    /// An element of another mod (`Hud.register`), from its `client_setup`: Meteor has read `hud.nbt` by then.
+    pub fn register(&self, info: Info) {
+        let info = Rc::new(info);
+        self.infos.borrow_mut().insert(info.name, info.clone());
+        let (own, rest) = self.missing.take().into_iter().partition(|(_, c)| c.str_or("name", "") == info.name);
+        self.missing.replace(rest);
+        let own: Vec<(usize, Compound)> = own;
+        for (at, tag) in own {
+            let e = info.create();
+            e.from_tag(&tag);
+            let mut elements = self.elements.borrow_mut();
+            let at = at.min(elements.len());
+            elements.insert(at, e);
+        }
     }
     fn font_changed(&self) {
         for e in self.elements() {
@@ -407,11 +428,11 @@ impl Hud {
     fn add_default_elements(&self, r: &HudRenderer) {
         self.clear();
         let h = r.text_height(true, r.default_scale()).ceil() as i32;
-        let text = |preset, x, y, at| self.add(&self.infos["text"], Some(preset), x, y, Some(at));
+        let text = |preset, x, y, at| self.add(&self.info("text"), Some(preset), x, y, Some(at));
         for (i, preset) in ["Watermark", "FPS", "TPS", "Ping", "Speed"].into_iter().enumerate() {
             text(preset, 4, 4 + h * i as i32, (XAnchor::Left, YAnchor::Top));
         }
-        self.add(&self.infos["active-modules"], None, -4, 4, Some((XAnchor::Right, YAnchor::Top)));
+        self.add(&self.info("active-modules"), None, -4, 4, Some((XAnchor::Right, YAnchor::Top)));
         for (i, preset) in ["Position", "Opposite Position", "Rotation"].into_iter().enumerate() {
             text(preset, -4, -4 - h * i as i32, (XAnchor::Right, YAnchor::Bottom));
         }
@@ -485,7 +506,12 @@ impl Hud {
         let mut t = Compound::new();
         t.put_int("__version__", 1).put_bool("active", self.active.get());
         t.put("settings", Tag::Compound(self.settings.to_tag()));
-        t.put("elements", Tag::list(self.elements.borrow().iter().map(|e| Tag::Compound(e.to_tag())).collect()));
+        let mut elements: Vec<Tag> = self.elements.borrow().iter().map(|e| Tag::Compound(e.to_tag())).collect();
+        // the elements of a mod that is not there now wait for it
+        for (at, c) in self.missing.borrow().iter() {
+            elements.insert((*at).min(elements.len()), Tag::Compound(c.clone()));
+        }
+        t.put("elements", Tag::list(elements));
         t
     }
     pub fn from_tag(&self, t: &Compound) {
@@ -495,12 +521,16 @@ impl Hud {
         self.active.set(t.bool_or("active", self.active.get()));
         self.settings.from_tag(&t.compound("settings"));
         self.clear();
-        for c in t.list("elements").iter().filter_map(Tag::as_compound) {
-            if let Some(info) = self.infos.get(c.str_or("name", "")) {
-                let e = info.create();
-                e.from_tag(c);
-                self.elements.borrow_mut().push(e);
-            }
+        self.missing.borrow_mut().clear();
+        for (i, c) in t.list("elements").iter().filter_map(Tag::as_compound).enumerate() {
+            let info = self.infos.borrow().get(c.str_or("name", "")).cloned();
+            let Some(info) = info else {
+                self.missing.borrow_mut().push((i, c.clone()));
+                continue;
+            };
+            let e = info.create();
+            e.from_tag(c);
+            self.elements.borrow_mut().push(e);
         }
     }
 }

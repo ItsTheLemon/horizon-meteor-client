@@ -421,7 +421,7 @@ fn color_rows(v: &Setting<Vec<SettingColor>>) -> Table {
 
 // ---------------------------------------------------------------- windows
 
-pub(crate) fn window_page(title: String, content: impl Fn(&Theme, [f64; 2], &mut containers::View) + 'static) -> Page {
+pub fn window_page(title: String, content: impl Fn(&Theme, [f64; 2], &mut containers::View) + 'static) -> Page {
     Page::Custom(window_root(title, None, content))
 }
 

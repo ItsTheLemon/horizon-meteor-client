@@ -40,7 +40,9 @@ fn argb(c: Col, alpha: f64) -> u32 {
 }
 
 fn texture_id(name: &str) -> Identifier {
-    Identifier::parse(&format!("meteor_client:textures/icons/gui/{name}.png")).expect("texture id")
+    // another mod's icon comes with its namespace
+    let (space, name) = name.split_once(':').unwrap_or(("meteor_client", name));
+    Identifier::parse(&format!("{space}:textures/icons/gui/{name}.png")).expect("texture id")
 }
 
 const QUARTER: f64 = std::f64::consts::FRAC_PI_2;

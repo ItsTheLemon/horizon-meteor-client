@@ -5,7 +5,7 @@ mod auto_brewer;
 mod auto_mount;
 mod auto_nametag;
 mod auto_shearer;
-mod auto_sign;
+pub mod auto_sign;
 mod auto_smelter;
 pub mod build_height;
 pub mod collisions;

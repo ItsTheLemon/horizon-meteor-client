@@ -151,7 +151,7 @@ const MODULES: Command = Command::new("modules", "Displays a list of all modules
     b.executes(|_, host| {
         let all = modules::all();
         chat::info(host, &format!("--- Modules ((highlight){}(default)) ---", all.len()));
-        for category in Category::ALL {
+        for category in Category::all() {
             let group: Vec<_> = all.iter().filter(|m| m.info.category == category).collect();
             let mut line = Text::literal("");
             for (i, m) in group.iter().enumerate() {

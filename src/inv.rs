@@ -358,6 +358,26 @@ pub fn component(host: &dyn ClientHost, stack: &ItemStack, id: &str) -> Option<m
     host.item_default_component(stack.item(), id)
 }
 
+/// `PotionContents.getAllEffects()`: the potion's effects, then the stack's own.
+pub fn potion_effects(host: &dyn ClientHost, stack: &ItemStack) -> Vec<String> {
+    use mod_api::Tag;
+    let text = |t: &Tag| if let Tag::String(s) = t { Some(s.to_string_lossy().to_string()) } else { None };
+    let contents = match component(host, stack, "minecraft:potion_contents") {
+        Some(Tag::Compound(c)) => c,
+        Some(potion) => return text(&potion).map(|p| crate::game::potion_effects(&p)).unwrap_or_default(),
+        None => return Vec::new(),
+    };
+    let field = |name: &str| contents.iter().find(|(k, _)| k.to_string_lossy() == name).map(|(_, v)| v);
+    let mut out = field("potion").and_then(text).map(|p| crate::game::potion_effects(&p)).unwrap_or_default();
+    if let Some(Tag::List(own)) = field("custom_effects") {
+        for effect in own.iter() {
+            let Tag::Compound(effect) = effect else { continue };
+            out.extend(effect.iter().find(|(k, _)| k.to_string_lossy() == "id").and_then(|(_, v)| text(v)));
+        }
+    }
+    out
+}
+
 /// `itemStack.is(ItemTags.X)`.
 pub fn in_tag(host: &dyn ClientHost, stack: Option<&ItemStack>, tag: &str) -> bool {
     let Some(stack) = stack else { return false };

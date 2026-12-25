@@ -14,10 +14,36 @@ pub enum Category {
     Render,
     World,
     Misc,
+    /// `new Category(name, icon)` of another mod: see [`register_category`].
+    Custom(&'static CustomCategory),
+}
+
+/// A category of another mod: its name, and the item that is its icon in the click GUI.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CustomCategory {
+    pub name: &'static str,
+    pub icon: &'static str,
+}
+
+thread_local! {
+    static CUSTOM: RefCell<Vec<&'static CustomCategory>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `Modules.registerCategory`: its window comes after Meteor's own, in the order of the calls.
+pub fn register_category(category: &'static CustomCategory) {
+    CUSTOM.with_borrow_mut(|all| {
+        if !all.contains(&category) {
+            all.push(category);
+        }
+    });
 }
 
 impl Category {
-    pub const ALL: [Category; 6] = [Self::Combat, Self::Player, Self::Movement, Self::Render, Self::World, Self::Misc];
+    const OWN: [Category; 6] = [Self::Combat, Self::Player, Self::Movement, Self::Render, Self::World, Self::Misc];
+    /// `Modules.loopCategories()`.
+    pub fn all() -> Vec<Category> {
+        CUSTOM.with_borrow(|custom| Self::OWN.into_iter().chain(custom.iter().map(|c| Self::Custom(*c))).collect())
+    }
     pub fn name(self) -> &'static str {
         match self {
             Self::Combat => "Combat",
@@ -26,6 +52,7 @@ impl Category {
             Self::Render => "Render",
             Self::World => "World",
             Self::Misc => "Misc",
+            Self::Custom(c) => c.name,
         }
     }
     /// The category's icon item in the click GUI.
@@ -37,6 +64,7 @@ impl Category {
             Self::Render => "minecraft:glass",
             Self::World => "minecraft:grass_block",
             Self::Misc => "minecraft:lava_bucket",
+            Self::Custom(c) => c.icon,
         }
     }
 }
@@ -48,6 +76,10 @@ impl Category {
 pub trait Behaviour {
     fn on_activate(&mut self, m: &Module, host: &mut dyn ClientHost) {}
     fn on_deactivate(&mut self, m: &Module, host: &mut dyn ClientHost) {}
+    /// A module outside the Movement category that needs its events (`player_move`, `clip_at_ledge`...) says true.
+    fn moves_player(&self) -> bool {
+        false
+    }
     /// `GameJoinedEvent`, for the modules that stay on in the main menu: the others only start with it.
     fn game_joined(&mut self, m: &Module, host: &mut dyn ClientHost) {}
     /// `GameLeftEvent`, before the module is deactivated.
@@ -116,6 +148,8 @@ pub trait Behaviour {
     fn render_2d(&mut self, m: &Module, host: &dyn ClientHost, draw: &mut dyn DrawContext) {}
     /// `Render3DEvent`.
     fn render_3d(&mut self, m: &Module, host: &dyn ClientHost, event: &mut mod_api::SubmitCustomGeometryEvent<'_>) {}
+    /// `Render3DEvent` for what a module does beside drawing: after a frame in a world. Here, unlike in [`Self::render_3d`], the game may be changed.
+    fn frame(&mut self, m: &Module, host: &mut dyn ClientHost, frame: Frame) {}
     /// `PacketEvent.Receive` / `Send`.
     fn packet_receive(&mut self, m: &Module, host: &mut dyn ClientHost, event: &mut mod_api::ClientPacketEvent<'_>) {}
     fn packet_send(&mut self, m: &Module, host: &dyn ClientHost, event: &mut mod_api::ClientPacketSendEvent<'_>) -> Flow {
@@ -181,6 +215,10 @@ pub trait Behaviour {
     fn interact_item(&mut self, m: &Module, host: &dyn ClientHost, offhand: bool) -> bool {
         false
     }
+    /// `DropItemsEvent` (from inside the game): true keeps the stack.
+    fn drop_item(&mut self, m: &Module, host: &dyn ClientHost, stack: &mod_api::ItemStack) -> bool {
+        false
+    }
     /// `DoItemUseEvent`, with the eyes and the look of the frame: true stops the whole use.
     fn item_use(&mut self, m: &Module, host: &dyn ClientHost, eye: [f64; 3], look: [f64; 3]) -> bool {
         false
@@ -198,6 +236,10 @@ pub trait Behaviour {
     }
     /// `MouseClickEvent`; `key` is the vanilla name (`key.mouse.middle`).
     fn mouse_button(&mut self, m: &Module, host: &mut dyn ClientHost, key: &str, pressed: bool) {}
+    /// `MouseClickEvent` of a module that may cancel it: true, and the game does not get the click.
+    fn mouse_click(&mut self, m: &Module, host: &mut dyn ClientHost, key: &str, pressed: bool) -> bool {
+        false
+    }
     /// The time of day and weather this client draws (`sky_environment`): Java changes the client
     /// level's clock and weather.
     fn sky_environment(&mut self, m: &Module, host: &dyn ClientHost, day_time: &mut i64, rain: &mut f32, thunder: &mut f32) {}
@@ -260,6 +302,13 @@ pub trait Behaviour {
     fn info_string(&self) -> Option<String> {
         None
     }
+}
+
+/// `Render3DEvent.frameTime` in seconds, and `tickDelta`.
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    pub delta: f64,
+    pub partial: f32,
 }
 
 /// What the Java constructor passes to `super(..)`, plus the public flags a module may change.
@@ -365,7 +414,7 @@ impl Module {
         Some(t)
     }
     /// Everything but `active`, which the registry applies (it needs the host).
-    pub(crate) fn from_tag(&self, t: &Compound) {
+    pub fn from_tag(&self, t: &Compound) {
         self.keybind.borrow_mut().from_tag(&t.compound("keybind"));
         self.toggle_on_bind_release.set(t.bool_or("toggleOnKeyRelease", false));
         self.chat_feedback.set(t.bool_or("chatFeedback", true));
