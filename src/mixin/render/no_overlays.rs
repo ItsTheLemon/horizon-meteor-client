@@ -1,14 +1,28 @@
-// NoRender's camera overlays (`Hud.extractCameraOverlays`).
-fn no_overlays(overlay: mod_api::CameraOverlay, texture: &str) -> ::core::ops::ControlFlow<Option<f32>> {
-    use mod_api::CameraOverlay;
+// NoRender's camera overlays: what `Hud.extractCameraOverlays` is told about the player.
+fn no_overlays(
+    w: i32,
+    h: i32,
+    overlays: &horizon_client::hud_overlays::CameraOverlays,
+    scope: &mut f32,
+    operation: impl FnOnce(i32, i32, &horizon_client::hud_overlays::CameraOverlays, &mut f32) -> Vec<horizon_client::hud_layout::GuiDraw>,
+) -> Vec<horizon_client::hud_layout::GuiDraw> {
     use mod_meteor_client::modules::render::no_render::on;
-    let hidden = match overlay {
-        CameraOverlay::Vignette => on(|v| &v.vignette),
-        CameraOverlay::Spyglass => on(|v| &v.spyglass_overlay),
-        CameraOverlay::Equipment => texture.contains("pumpkin") && on(|v| &v.pumpkin_overlay),
-        CameraOverlay::PowderSnow => on(|v| &v.powdered_snow_overlay),
-        CameraOverlay::Portal => on(|v| &v.portal_overlay),
-        _ => false,
-    };
-    if hidden { ::core::ops::ControlFlow::Break(None) } else { ::core::ops::ControlFlow::Continue(()) }
+    let mut overlays = overlays.clone();
+    if on(|v| &v.vignette) {
+        overlays.vignette = None;
+    }
+    if on(|v| &v.spyglass_overlay) {
+        overlays.scoping = false;
+    }
+    if on(|v| &v.pumpkin_overlay) {
+        overlays.equipment.retain(|sprite| !sprite.contains("pumpkin"));
+    }
+    if on(|v| &v.powdered_snow_overlay) {
+        overlays.ticks_frozen = 0;
+        overlays.percent_frozen = 0.0;
+    }
+    if on(|v| &v.portal_overlay) {
+        overlays.portal = [0.0, 0.0];
+    }
+    operation(w, h, &overlays, scope)
 }

@@ -58,7 +58,6 @@ fn meteor_tab_list(game: &mut Game<'_>, batch: &mut HudBatch) -> ::core::ops::Co
             (players, true, upside_down)
         }
     };
-    game.modded_tab_players(&mut players);
     if changed {
         // PlayerTabOverlay.setVisible: the names, said as the list comes up.
         game.say_system_now(&tab_list::narration(&players, &game.score.board));
@@ -68,7 +67,7 @@ fn meteor_tab_list(game: &mut Game<'_>, batch: &mut HudBatch) -> ::core::ops::Co
     }
     // the faces of the players the list shows
     let faces: ::std::collections::HashSet<u128> =
-        tab_list::ordered_players(&players, &game.score.board).iter().take(size as usize).map(|p| p.uuid).collect();
+        crate::game::remote::meteor_tab::ordered_players(&players, &game.score.board).iter().take(size as usize).map(|p| p.uuid).collect();
     for p in players.iter_mut().filter(|p| faces.contains(&p.uuid)) {
         p.skin = game.face_skin(p.uuid, &p.skin);
     }

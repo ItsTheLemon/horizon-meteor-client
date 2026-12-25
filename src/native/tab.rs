@@ -5,13 +5,76 @@
 use super::*;
 use horizon_client::hud::HudBatch;
 use horizon_client::hud_layout::{Blend, GuiDraw, paint};
-use horizon_client::scoreboard::{NumberFormat, RenderType};
-use horizon_client::tab_list::{self, LATENCY_WIDTH, MAX_LATENCY_WIDTH, SPECTATOR, TabInputs};
+use horizon_client::scoreboard::{NumberFormat, RenderType, Scoreboard};
+use horizon_client::tab_list::{self, LATENCY_WIDTH, MAX_LATENCY_WIDTH, SPECTATOR, TabInputs, TabPlayer};
 use horizon_client::text::Text;
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 
 const WHITE: u32 = 0xFFFF_FFFF;
+
+/// `String.compareTo`: UTF-16 code unit order.
+fn compare_utf16(a: &str, b: &str) -> Ordering {
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+/// `String.compareToIgnoreCase` (per code point: upper then lower case).
+fn compare_ignore_case(a: &str, b: &str) -> Ordering {
+    fn simple(c: char, upper: bool) -> char {
+        let pair = if upper {
+            let mut it = c.to_uppercase();
+            (it.next(), it.next())
+        } else {
+            let mut it = c.to_lowercase();
+            (it.next(), it.next())
+        };
+        match pair {
+            (Some(m), None) => m,
+            _ => c,
+        }
+    }
+    let (mut x, mut y) = (a.chars(), b.chars());
+    loop {
+        match (x.next(), y.next()) {
+            (Some(c1), Some(c2)) => {
+                if c1 != c2 {
+                    let (u1, u2) = (simple(c1, true), simple(c2, true));
+                    if u1 != u2 {
+                        let (l1, l2) = (simple(u1, false), simple(u2, false));
+                        if l1 != l2 {
+                            return l1.cmp(&l2);
+                        }
+                    }
+                }
+            }
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+        }
+    }
+}
+
+/// `tab_list::sorted_players`' order, with every player.
+pub fn ordered_players<'a>(players: &'a [TabPlayer], board: &Scoreboard) -> Vec<&'a TabPlayer> {
+    let mut out: Vec<_> = players
+        .iter()
+        .map(|p| {
+            (
+                p,
+                board.players_team(&p.name).map_or("", |t| t.name.as_str()),
+            )
+        })
+        .collect();
+    out.sort_by(|(a, team_a), (b, team_b)| {
+        a.list_order
+            .wrapping_neg()
+            .cmp(&b.list_order.wrapping_neg())
+            .then_with(|| (a.game_mode == SPECTATOR).cmp(&(b.game_mode == SPECTATOR)))
+            .then_with(|| compare_utf16(team_a, team_b))
+            .then_with(|| compare_ignore_case(&a.name, &b.name))
+    });
+    out.into_iter().map(|(p, _)| p).collect()
+}
 
 /// `PlayerTabOverlay.HealthState`
 struct Health {
@@ -31,7 +94,7 @@ pub fn draw(game: &Game<'_>, batch: &mut HudBatch, i: &TabInputs<'_>, latency_wi
     let atlas = &game.gui.atlas;
     let font = &atlas.font;
     let width = |t: &Text| font.width_text(t) as i32;
-    let mut players = tab_list::ordered_players(i.players, i.board);
+    let mut players = ordered_players(i.players, i.board);
     players.truncate(size as usize);
     let count = players.len() as i32;
     let (mut rows, mut cols) = (count, 1);

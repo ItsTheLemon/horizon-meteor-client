@@ -355,9 +355,7 @@ impl Kernel<'_, '_, '_, '_> {
             p.ground.on_ground = false;
         }
         if p.flying {
-            if !p.is_passenger {
-                p.fall_distance = 0.0;
-            }
+            p.fall_distance = 0.0;
             if p.ground.on_ground && !p.spectator {
                 p.flying = false;
             }
@@ -448,10 +446,7 @@ impl Kernel<'_, '_, '_, '_> {
         let now = self.w.player.stuck_multiplier;
         if now != stuck && now != Vec3::ZERO && !hooks::may_be_stuck(a3(now)) {
             self.w.player.stuck_multiplier = stuck;
-            // what this tick added is on it already
-            if !self.w.player.ground.on_ground {
-                self.w.player.fall_distance += fall;
-            }
+            self.w.player.fall_distance = fall;
         }
         Ok(())
     }
@@ -702,6 +697,15 @@ impl EntityMoveWorld for Kernel<'_, '_, '_, '_> {
     fn set_velocity(&mut self, value: Vec3) -> std::result::Result<(), MeteorError> {
         <MotionWorld<'_, '_, '_> as EntityMoveWorld>::set_velocity(&mut *self.w, value)
     }
+    fn fall_distance(&self) -> f64 {
+        <MotionWorld<'_, '_, '_> as EntityMoveWorld>::fall_distance(&*self.w)
+    }
+    fn fall_reset_clip(&mut self, from: Vec3, to: Vec3) -> std::result::Result<bool, MeteorError> {
+        <MotionWorld<'_, '_, '_> as EntityMoveWorld>::fall_reset_clip(&mut *self.w, from, to)
+    }
+    fn reset_fall_distance(&mut self) -> std::result::Result<(), MeteorError> {
+        <MotionWorld<'_, '_, '_> as EntityMoveWorld>::reset_fall_distance(&mut *self.w)
+    }
     fn movement_history(&mut self) -> &mut MovementHistory {
         <MotionWorld<'_, '_, '_> as EntityMoveWorld>::movement_history(&mut *self.w)
     }
@@ -719,6 +723,18 @@ impl EntityMoveWorld for Kernel<'_, '_, '_, '_> {
     }
     fn block_state(&mut self, p: BlockPos) -> std::result::Result<BlockStateId, MeteorError> {
         <MotionWorld<'_, '_, '_> as EntityMoveWorld>::block_state(&mut *self.w, p)
+    }
+    fn on_ground(&mut self) -> std::result::Result<bool, MeteorError> {
+        <MotionWorld<'_, '_, '_> as EntityMoveWorld>::on_ground(&mut *self.w)
+    }
+    fn touching_unloaded_chunk(&mut self) -> std::result::Result<bool, MeteorError> {
+        <MotionWorld<'_, '_, '_> as EntityMoveWorld>::touching_unloaded_chunk(&mut *self.w)
+    }
+    fn check_fall_damage(&mut self, dy: f64, on_ground: bool, state: BlockStateId, p: BlockPos) -> std::result::Result<(), MeteorError> {
+        <MotionWorld<'_, '_, '_> as EntityMoveWorld>::check_fall_damage(&mut *self.w, dy, on_ground, state, p)
+    }
+    fn removed(&mut self) -> std::result::Result<bool, MeteorError> {
+        <MotionWorld<'_, '_, '_> as EntityMoveWorld>::removed(&mut *self.w)
     }
     fn can_simulate(&mut self) -> std::result::Result<bool, MeteorError> {
         <MotionWorld<'_, '_, '_> as EntityMoveWorld>::can_simulate(&mut *self.w)
@@ -1410,10 +1426,7 @@ pub fn on_receive(game: &mut Game<'_>, packet: &C) -> std::ops::ControlFlow<Resu
             In::Position { teleport: p.teleport, pos: p.position, delta: p.delta, rot: [p.yaw, p.pitch], relatives: p.relatives }
         }
         C::SetEntityMotion(p) => In::Motion { id: p.id, velocity: p.velocity },
-        // a blast's push comes on its own
-        C::AddEntityMotion(p) if game.remote.as_ref().is_some_and(|r| r.entity_id == p.id) => {
-            In::Explode { knockback: Some(p.impulse) }
-        }
+        C::Explode(p) => In::Explode { knockback: p.knockback },
         C::PlayerAbilities(p) => {
             In::Abilities { flags: p.flags, flying_speed: p.flying_speed, walking_speed: p.walking_speed }
         }
@@ -1439,7 +1452,7 @@ pub fn on_receive(game: &mut Game<'_>, packet: &C) -> std::ops::ControlFlow<Resu
             p.relatives = relatives;
         }
         (C::SetEntityMotion(p), In::Motion { velocity, .. }) => p.velocity = velocity,
-        (C::AddEntityMotion(p), In::Explode { knockback }) => p.impulse = knockback.unwrap_or_default(),
+        (C::Explode(p), In::Explode { knockback }) => p.knockback = knockback,
         (C::PlayerAbilities(p), In::Abilities { flags, flying_speed, walking_speed }) => {
             p.flags = flags;
             p.flying_speed = flying_speed;

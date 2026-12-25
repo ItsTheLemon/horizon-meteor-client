@@ -224,7 +224,7 @@ fn misc_add(d: &mut Dispatcher, parent: usize, node: ours::Node, registries: &Mi
                 ours::Ty::Greedy => ArgType::Greedy,
                 ours::Ty::Item => ArgType::Item,
                 ours::Ty::Components => misc_components(registries.clone()),
-                ours::Ty::Time => ArgType::Time { min: 0, max: i32::MAX },
+                ours::Ty::Time => ArgType::Time { min: 0 },
                 ours::Ty::BlockPos => ArgType::BlockPos,
                 ours::Ty::Direction => {
                     ArgType::StrEnum(&["down", "up", "north", "south", "west", "east"], "argument.enum.invalid")

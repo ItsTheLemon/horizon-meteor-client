@@ -1,6 +1,6 @@
 id = "meteor_client"
 name = "Meteor Client"
-version = "26.3.55-horizon.1"
+version = "26.3.55-26.3-horizon.1"
 authors = ["MineGame159, squidoodly, seasnail (original)", "ItsTheLemon (Horizon port)"]
 license = "GPL-3.0"
 api = "0.2"
@@ -15,8 +15,8 @@ baritone = { version = "^1.15", optional = true }
 
 # A native mod: Rust in src/.
 [native]
-game = "26.4.1"
-horizon = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
+game = "26.3"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 http = true
 
@@ -294,13 +294,18 @@ bindings = [{ name = "item", ty = "&mut horizon_client::entities::ItemEntity", v
 # NoRender
 [[native.mixin]]
 id = "no_overlays"
-target = "horizon_client::game::render_tick::Game<'_>::ask_camera_overlay"
-kind = "HEAD"
-cancellable = true
+target = "horizon_client::game::render_tick::Game<'_>::screen_quads"
+kind = "WRAP_OPERATION"
+selector = "hud_overlays::camera_overlays"
+require = 1
+ordinal = 0
 helper = "src/mixin/render/no_overlays.rs"
 bindings = [
-    { name = "overlay", ty = "mod_api::CameraOverlay", value = "overlay" },
-    { name = "texture", ty = "&str", value = "texture" },
+    { name = "w", ty = "i32", value = "$arg0" },
+    { name = "h", ty = "i32", value = "$arg1" },
+    { name = "overlays", ty = "&horizon_client::hud_overlays::CameraOverlays", value = "$arg2" },
+    { name = "scope", ty = "&mut f32", value = "$arg3" },
+    { name = "operation", ty = "impl FnOnce(i32, i32, &horizon_client::hud_overlays::CameraOverlays, &mut f32) -> Vec<horizon_client::hud_layout::GuiDraw>", value = "$operation" },
 ]
 
 [[native.mixin]]
@@ -2249,7 +2254,7 @@ bindings = [{ name = "value", ty = "Vec<Aabb>", value = "$value" }, { name = "ga
 # Ambience's lightning colour
 [[native.mixin]]
 id = "lightning"
-target = "horizon_client::game::lightning::Game<'_>::drawn_bolts"
+target = "horizon_client::game::lightning::Game<'_>::bolt_instances"
 kind = "RETURN"
 helper = "src/mixin/render/lightning.rs"
 bindings = [{ name = "value", ty = "Vec<horizon_client::gfx::lightning::Bolt>", value = "$value" }]
