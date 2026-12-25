@@ -333,8 +333,19 @@ pub fn local_time() -> LocalTime {
         year: i32,
         rest: [i64; 8],
     }
+    #[cfg(not(windows))]
     unsafe extern "C" {
         fn localtime_r(time: *const i64, result: *mut Tm) -> *mut Tm;
+    }
+    // Windows has the same call with the arguments the other way round; it fills the nine numbers at the start of `Tm`.
+    #[cfg(windows)]
+    unsafe extern "C" {
+        fn _localtime64_s(out: *mut Tm, time: *const i64) -> i32;
+    }
+    #[cfg(windows)]
+    unsafe fn localtime_r(time: *const i64, out: *mut Tm) -> *mut Tm {
+        // SAFETY: the caller passes valid pointers.
+        if unsafe { _localtime64_s(out, time) } == 0 { out } else { std::ptr::null_mut() }
     }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
     let mut tm = Tm { sec: 0, min: 0, hour: 0, mday: 1, mon: 0, year: 70, rest: [0; 8] };

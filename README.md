@@ -14,8 +14,8 @@ A port of the Fabric mod [Meteor Client](https://github.com/MeteorDevelopment/me
 
 | Minecraft | Made for | Release | File |
 | --- | --- | --- | --- |
-| **26.4.1** | Horizon Nightly 2026-12-24 (`ee172b7`) | [26.3.55-horizon.1](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-horizon.1) | [meteor_client-26.3.55-horizon.1.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-horizon.1/meteor_client-26.3.55-horizon.1.hmod) |
-| **26.3** | Horizon Nightly 2026-12-20 (`c666da0`) | [26.3.55-26.3-horizon.1](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-26.3-horizon.1) | [meteor_client-26.3.55-26.3-horizon.1.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-26.3-horizon.1/meteor_client-26.3.55-26.3-horizon.1.hmod) |
+| **26.4.1** | Horizon Nightly 2026-12-24 (`ee172b7`) | [26.3.55-horizon.2](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-horizon.2) | [meteor_client-26.3.55-horizon.2.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-horizon.2/meteor_client-26.3.55-horizon.2.hmod) |
+| **26.3** | Horizon Nightly 2026-12-20 (`c666da0`) | [26.3.55-26.3-horizon.2](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-26.3-horizon.2) | [meteor_client-26.3.55-26.3-horizon.2.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-26.3-horizon.2/meteor_client-26.3.55-26.3-horizon.2.hmod) |
 
 Pick the file for the Horizon build you play on. Each file works only on the build it names.
 
