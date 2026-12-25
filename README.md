@@ -8,7 +8,7 @@ A port of the Fabric mod [Meteor Client](https://github.com/MeteorDevelopment/me
 
 **This is a 1:1 port, not a lookalike.** It is translated from the original mod's own source code, not a new mod inspired by it. The goal is that you get the same mod people play on Fabric: the same features, the same screens and the same settings. Anything that still differs is listed under [Differences from the Fabric mod](#differences-from-the-fabric-mod).
 
-![The module menu](screenshots/gui.jpg)
+![ESP and tracers, Fullbright and Xray](screenshots/modules.gif)
 
 ## Download
 
@@ -54,23 +54,23 @@ You press one key and get a window with every module, sorted into six columns. L
 
 Taken in game with this port, on Minecraft 26.4.1.
 
-![ESP and tracers on mobs, with the HUD](screenshots/esp.jpg)
-*ESP and tracers on mobs, with the HUD*
+![The module menu](screenshots/gui.jpg)
+*The module menu*
 
-![Name tags with health](screenshots/names.jpg)
-*Name tags with health*
-
-![Chests seen through stone](screenshots/storage.jpg)
-*Chests seen through stone*
-
-![Xray shows only ores](screenshots/xray.jpg)
-*Xray shows only ores*
+![ESP on mobs](screenshots/esp.jpg)
+*ESP on mobs*
 
 ![Fullbright at night](screenshots/fullbright.jpg)
 *Fullbright at night*
 
-![Better Chat with player heads](screenshots/chat.jpg)
-*Better Chat with player heads*
+![Xray shows only ores](screenshots/xray.jpg)
+*Xray shows only ores*
+
+![Chests seen through stone](screenshots/storage.jpg)
+*Chests seen through stone*
+
+![Name tags with health](screenshots/names.jpg)
+*Name tags with health*
 
 ![The settings of a module](screenshots/module.jpg)
 *The settings of a module*
