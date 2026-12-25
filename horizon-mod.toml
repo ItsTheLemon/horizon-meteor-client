@@ -1,6 +1,6 @@
 id = "meteor_client"
 name = "Meteor Client"
-version = "26.3.55-26.3-horizon.1"
+version = "26.3.55-horizon.2"
 authors = ["MineGame159, squidoodly, seasnail (original)", "ItsTheLemon (Horizon port)"]
 license = "GPL-3.0"
 api = "0.2"

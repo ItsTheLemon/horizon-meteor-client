@@ -1,17 +1,20 @@
-//! `meteordevelopment.discordipc`: the Discord app's local socket. (Horizon runs on Unix here; Java's
-//! named pipe is for Windows.)
+//! `meteordevelopment.discordipc`: the Discord app's local socket, or its named pipe on Windows.
 use crate::json::{self, Json, quote};
 use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as Connection;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
+
+#[cfg(windows)]
+use pipe::Connection;
 
 const HANDSHAKE: u32 = 0;
 const FRAME: u32 = 1;
 const CLOSE: u32 = 2;
 
 struct State {
-    connection: Option<UnixStream>,
+    connection: Option<Connection>,
     /// Which `start` the connection is of: an earlier one's thread has no say in it.
     number: u64,
     received_dispatch: bool,
@@ -115,7 +118,7 @@ impl State {
     }
 }
 
-fn read(mut from: UnixStream, number: u64) {
+fn read(mut from: Connection, number: u64) {
     let mut packet = move || {
         let mut head = [0; 8];
         from.read_exact(&mut head).ok()?;
@@ -135,16 +138,21 @@ fn read(mut from: UnixStream, number: u64) {
 }
 
 /// `Connection.open`
-fn open() -> Option<UnixStream> {
+#[cfg(windows)]
+fn open() -> Option<Connection> {
+    (0..10).find_map(|i| Connection::connect(&format!(r"\\?\pipe\discord-ipc-{i}")).ok())
+}
+#[cfg(unix)]
+fn open() -> Option<Connection> {
     let folder = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"].iter().find_map(std::env::var_os);
     let folder = std::path::PathBuf::from(folder.unwrap_or_else(|| "/tmp".into()));
-    (0..10).find_map(|i| UnixStream::connect(folder.join(format!("discord-ipc-{i}"))).ok())
+    (0..10).find_map(|i| Connection::connect(folder.join(format!("discord-ipc-{i}"))).ok())
 }
 
 pub fn start(app_id: u64) -> bool {
     begin(open(), app_id)
 }
-fn begin(stream: Option<UnixStream>, app_id: u64) -> bool {
+fn begin(stream: Option<Connection>, app_id: u64) -> bool {
     let mut state = state();
     state.connection = stream;
     let Some(reader) = state.connection.as_ref().and_then(|c| c.try_clone().ok()) else {
@@ -174,9 +182,102 @@ pub fn stop() {
     state().stop();
 }
 
-#[cfg(test)]
+/// `WinConnection`: a named pipe opened as a file.
+#[cfg(windows)]
+mod pipe {
+    use std::ffi::c_void;
+    use std::fs::File;
+    use std::io::{Error, Read, Result, Write};
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn PeekNamedPipe(
+            pipe: *mut c_void,
+            buffer: *mut c_void,
+            size: u32,
+            read: *mut u32,
+            available: *mut u32,
+            left: *mut u32,
+        ) -> i32;
+    }
+
+    pub struct Connection {
+        file: File,
+        closed: Arc<AtomicBool>,
+    }
+
+    impl Connection {
+        pub fn connect(path: &str) -> Result<Self> {
+            let file = File::options().read(true).write(true).open(path)?;
+            Ok(Self { file, closed: Arc::default() })
+        }
+        pub fn try_clone(&self) -> Result<Self> {
+            Ok(Self { file: self.file.try_clone()?, closed: self.closed.clone() })
+        }
+        /// Ends the reader too, whose handle is the pipe's last one then.
+        pub fn shutdown(&self, _how: std::net::Shutdown) -> Result<()> {
+            self.closed.store(true, Ordering::Relaxed);
+            Ok(())
+        }
+        /// A pipe opened as a file has no time limit.
+        pub fn set_write_timeout(&self, _limit: Option<Duration>) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Read for Connection {
+        /// Waits as the original does, by asking every 100 ms: a read that waits in the pipe itself
+        /// would hold up every write to it.
+        fn read(&mut self, to: &mut [u8]) -> Result<usize> {
+            if to.is_empty() {
+                return Ok(0);
+            }
+            loop {
+                if self.closed.load(Ordering::Relaxed) {
+                    return Ok(0);
+                }
+                let mut available = 0;
+                // SAFETY: the handle is open while `self` lives; only `available` is written.
+                let ok = unsafe {
+                    PeekNamedPipe(
+                        self.file.as_raw_handle(),
+                        std::ptr::null_mut(),
+                        0,
+                        std::ptr::null_mut(),
+                        &mut available,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if ok == 0 {
+                    return Err(Error::last_os_error());
+                }
+                if available > 0 {
+                    let n = to.len().min(available as usize);
+                    return self.file.read(&mut to[..n]);
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
+
+    impl Write for &Connection {
+        fn write(&mut self, from: &[u8]) -> Result<usize> {
+            (&self.file).write(from)
+        }
+        fn flush(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use std::os::unix::net::UnixStream;
 
     fn next(s: &mut UnixStream) -> (u32, Json) {
         let mut head = [0; 8];
