@@ -360,7 +360,7 @@ impl Picks for Game<'_> {
         let hit = nearest(self, self.falling.iter().enumerate().filter(|(_, f)| f.id != 0).map(|(i, f)| {
             (i, f.id, 0.0, self.client_falling_block_bounds(f))
         }));
-        hit.filter(|h| h.1 < reach).map(|(i, d)| (&self.falling[i], d))
+        hit.filter(|h| h.1 < reach).map(|(i, d)| (&*self.falling[i], d))
     }
 }
 

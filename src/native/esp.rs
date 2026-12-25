@@ -26,7 +26,7 @@ pub fn before(game: &Game<'_>, camera: glam::DVec3) {
         let names = game.remote_player_names_body().into_iter().filter_map(|(_, name)| {
             let team = game.score.board.players_team(&name)?;
             let shown = team.formatted_name(horizon_client::text::Text::literal(name.clone())).plain();
-            Some((name, shown))
+            Some((name.to_string(), shown))
         });
         nametags::copied(game.tnts.iter().map(|t| (t.id, i32::from(t.fuse))).chain(carts), names);
     }
@@ -133,7 +133,8 @@ fn storage(game: &Game<'_>, camera: glam::DVec3) {
         banner: &|_, _| {},
         skull: &|_| None,
         glyph: &|c| game.gui.atlas.glyph_cell(c),
-        glyphs: game.gui.atlas.font.epoch(),
+        glyphs: (game.gui.atlas.font.epoch(), horizon_client::lang::generation()),
+        simple_from: 0,
         font: Some(&game.gui.atlas.font),
         dynamic_visible: None,
     };

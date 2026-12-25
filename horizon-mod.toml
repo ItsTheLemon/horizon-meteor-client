@@ -1,6 +1,6 @@
 id = "meteor_client"
 name = "Meteor Client"
-version = "26.3.55-horizon.3"
+version = "26.3.55-horizon.4"
 authors = ["MineGame159, squidoodly, seasnail (original)", "ItsTheLemon (Horizon port)"]
 license = "GPL-3.0"
 api = "0.2"
@@ -16,7 +16,7 @@ baritone = { version = "^1.15", optional = true }
 # A native mod: Rust in src/.
 [native]
 game = "26.4.1"
-horizon = "ee172b7b26ebc080a62d0914363e5e3c4de68c84"
+horizon = "0342a42bd8279d6d5ba4b06ef6f3271b797f5667"
 mixins = "4b21053b491513f3991272cca1898e39889de06c"
 http = true
 
