@@ -1,6 +1,7 @@
 // More of Meteor's calls into the game (horizon-mod.toml, [[native.module]] "meteor_game"): the table
 // of mod_meteor_client::game, and the two halves of `SendMovementPacketsEvent`.
 use super::*;
+use crate::game::api_values::TryIntoEngine;
 use horizon_protocol::packets::play::{self, Serverbound};
 
 pub fn arm(game: &mut Game<'_>) {
@@ -32,7 +33,7 @@ pub static OPS: mod_meteor_client::game::Ops = mod_meteor_client::game::Ops {
     send_attack: |g, id| {
         the(g).send_play(Serverbound::Attack(play::Attack { id: id as i32 }));
     },
-    send_use_on: |g, pos, face, point, offhand| {
+    send_use_on: |g, pos, face, point, offhand, inside| {
         let game = the(g);
         let sequence = game.next_sequence();
         game.send_play(Serverbound::UseItemOn(play::UseItemOn {
@@ -40,14 +41,30 @@ pub static OPS: mod_meteor_client::game::Ops = mod_meteor_client::game::Ops {
             pos,
             face: i32::from(super::face_direction(face)),
             cursor: std::array::from_fn(|i| (point[i] - f64::from(pos[i])) as f32),
-            inside: false,
+            inside,
             world_border: false,
             sequence,
         }));
     },
+    send_use: |g, offhand, [yaw, pitch]| {
+        let game = the(g);
+        let sequence = game.next_sequence();
+        game.send_play(Serverbound::UseItem(play::UseItem { hand: i32::from(offhand), sequence, yaw, pitch }));
+    },
     send_punch: |g| {
         the(g).send_play(Serverbound::Punch(horizon_protocol::packets::Empty));
     },
+    send_click: |g, slot, button, input, from| {
+        let game = the(g);
+        let Some(r) = game.remote.as_ref() else { return };
+        let container = r.menu.as_ref().map_or(0, |m| m.0);
+        let state = r.state_id_for(container);
+        let stack = usize::try_from(from).ok().filter(|i| (9..36).contains(i)).and_then(|i| game.inventory.get(i)).cloned().flatten();
+        let carried = game.hashed_stack(&stack);
+        game.send(Serverbound::ContainerClick(play::ContainerClick { container, state, slot, button, input, changed: Vec::new(), carried }));
+    },
+    select_trade: |g, item| the(g).send(Serverbound::SelectTrade(play::SelectTrade { item })),
+    send_tick_end: |g| the(g).send(Serverbound::ClientTickEnd(horizon_protocol::packets::Empty)),
     send_carried: |g, slot| {
         the(g).send_play(Serverbound::SetCarriedItem(play::SetCarriedItem { slot: slot.into() }));
     },
@@ -71,16 +88,24 @@ pub static OPS: mod_meteor_client::game::Ops = mod_meteor_client::game::Ops {
     use_key: |g| the(g).right,
     fall: |g| the(g).player.as_ref().map_or((0.0, false), |p| (p.fall_distance, p.collision.horizontal)),
     use_ticks: |g| the(g).using.map_or(0, |(_, ticks)| ticks as i32),
-    potion_effect: |id| horizon_client_core::potions::potion(id)?.effects.first().map(|e| e.0),
+    potion_effects: |id| {
+        horizon_client_core::potions::potion(id).map(|p| p.effects.iter().map(|e| e.0).collect()).unwrap_or_default()
+    },
+    reset_attack_strength: |g| the(g).attack_ticks = 0,
     set_velocity: |g, [x, y, z]| {
         if let Some(p) = the(g).player.as_mut() {
             p.velocity = horizon_core::geometry::Vec3::new(x, y, z);
         }
     },
     clear_block: |g, pos| the(g).set_block(pos, 0, true),
+    set_block: |g, pos, state| {
+        if let Ok(id) = state.try_into_engine(&()) {
+            the(g).set_block(pos, id.0 as i32, true);
+        }
+    },
     abort_destroy: |g, pos| {
         use horizon_protocol::packets::play::{PlayerAction, Serverbound};
-        the(g).send(Serverbound::PlayerAction(PlayerAction { action: 1, pos, direction: 1, sequence: 0 }));
+        the(g).send(Serverbound::PlayerAction(PlayerAction { action: 2, pos, direction: 1, sequence: 0 }));
     },
     cracked: |g, pos| {
         let game = the(g);
@@ -92,6 +117,7 @@ pub static OPS: mod_meteor_client::game::Ops = mod_meteor_client::game::Ops {
                 .is_some_and(|b| matches!(b, mod_api::BlockBreakingState::Breaking { position, .. } if [position.x, position.y, position.z] == pos))
     },
     mob: |g, id| the(g).mobs.iter().find(|m| m.id == id).map(copy_mob),
+    own_pose: |g| the(g).player_model.as_ref().map(pose),
 };
 
 fn hand(offhand: bool) -> Hand {
@@ -125,6 +151,22 @@ fn jump(g: *mut ()) {
     let _ = world.jump_from_ground();
 }
 
+fn pose(m: &horizon_client::mobs::Mob) -> mod_meteor_client::mobs::Pose {
+    use horizon_client::pose::Pose as P;
+    let stance = m.extra.avatar_pose;
+    mod_meteor_client::mobs::Pose {
+        limb_position: m.limb_position,
+        limb_speed: [m.previous_limb_speed, m.limb_speed],
+        body_yaw: [m.previous_body_yaw, m.body_yaw],
+        head_yaw: [m.previous_head_yaw, m.head_yaw],
+        pitch: [m.previous_head_pitch, m.head_pitch],
+        age: m.age,
+        visually_swimming: stance == P::Swimming || (!m.extra.fall_flying && stance == P::FallFlying),
+        crouching: stance == P::Crouching,
+        fall_flying: m.extra.fall_flying,
+    }
+}
+
 pub fn copy_mob(mob: &horizon_client::mobs::Mob) -> mod_meteor_client::mobs::Mob {
     use mod_meteor_client::mobs::{Gear, Mob};
     let gear = std::array::from_fn(|slot| {
@@ -147,6 +189,7 @@ pub fn copy_mob(mob: &horizon_client::mobs::Mob) -> mod_meteor_client::mobs::Mob
         creepy: mob.extra.flag,
         hurt_time: mob.hurt_time,
         death_time: mob.death_time,
+        pose: pose(mob),
         seen: 0,
     }
 }
@@ -195,6 +238,7 @@ pub fn received(game: &mut Game<'_>, packet: &play::Clientbound) {
                 }
             }
         }
+        C::DamageEvent(p) => post(Received::Damaged(p.id as u32)),
         C::SetTime(_) => post(Received::Time),
         C::PlayerCombatKill(p) => post(Received::CombatKill(p.id as u32)),
         _ => {}

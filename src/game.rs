@@ -18,8 +18,16 @@ pub struct Ops {
     pub attack: fn(*mut (), u32),
     pub send_attack: fn(*mut (), u32),
     /// `ServerboundUseItemOnPacket` alone: block, face, point, offhand.
-    pub send_use_on: fn(*mut (), [i32; 3], [i32; 3], [f64; 3], bool),
+    /// Block, face, point, off hand, and whether the hit is inside the block.
+    pub send_use_on: fn(*mut (), [i32; 3], [i32; 3], [f64; 3], bool, bool),
+    /// `ServerboundUseItemPacket` with the next sequence: off hand, and the look it says.
+    pub send_use: fn(*mut (), bool, [f32; 2]),
     pub send_punch: fn(*mut ()),
+    pub send_tick_end: fn(*mut ()),
+    /// A `ServerboundContainerClickPacket` of the open menu by itself: slot, button,
+    /// `ContainerInput`, and the slot whose stack it says is carried after it.
+    pub send_click: fn(*mut (), i16, i8, i32, i16),
+    pub select_trade: fn(*mut (), i32),
     pub send_carried: fn(*mut (), u8),
     pub sync_carried: fn(*mut ()),
     /// Hand (off), and whether it is an attack's animation.
@@ -29,15 +37,19 @@ pub struct Ops {
     pub jump: fn(*mut ()),
     pub attack_key: fn(*mut ()) -> bool,
     pub mob: fn(*mut (), u32) -> Option<crate::mobs::Mob>,
+    /// The pose of the player's own model, drawn or not.
+    pub own_pose: fn(*mut ()) -> Option<crate::mobs::Pose>,
     /// `mc.options.keyUse.isDown()`.
     pub use_key: fn(*mut ()) -> bool,
     pub use_ticks: fn(*mut ()) -> i32,
     /// `fallDistance`, `horizontalCollision`.
     pub fall: fn(*mut ()) -> (f64, bool),
     /// The first effect of a potion.
-    pub potion_effect: fn(&str) -> Option<&'static str>,
+    pub potion_effects: fn(&str) -> Vec<&'static str>,
+    pub reset_attack_strength: fn(*mut ()),
     pub set_velocity: fn(*mut (), [f64; 3]),
     pub clear_block: fn(*mut (), [i32; 3]),
+    pub set_block: fn(*mut (), [i32; 3], mod_api::BlockState),
     /// `ABORT_DESTROY_BLOCK` upwards, without a sequence number.
     pub abort_destroy: fn(*mut (), [i32; 3]),
     pub cracked: fn(*mut (), [i32; 3]) -> bool,
@@ -128,7 +140,17 @@ pub fn abort_destroy(pos: [i32; 3]) {
 
 /// `startPrediction(level, sequence -> new ServerboundUseItemOnPacket(hand, hit, sequence))`: the packet alone.
 pub fn send_use_on(pos: [i32; 3], face: [i32; 3], point: [f64; 3], offhand: bool) {
-    call(|g, o| (o.send_use_on)(g, pos, face, point, offhand));
+    call(|g, o| (o.send_use_on)(g, pos, face, point, offhand, false));
+}
+
+/// [`send_use_on`] with a hit that says it is inside the block.
+pub fn send_use_on_inside(pos: [i32; 3], face: [i32; 3], point: [f64; 3], offhand: bool) {
+    call(|g, o| (o.send_use_on)(g, pos, face, point, offhand, true));
+}
+
+/// `ServerboundUseItemPacket` alone.
+pub fn send_use(offhand: bool, look: [f32; 2]) {
+    call(|g, o| (o.send_use)(g, offhand, look));
 }
 
 thread_local! {
@@ -169,9 +191,14 @@ pub fn bow_power() -> f32 {
     ((pow * pow + pow * 2.0) / 3.0).min(1.0)
 }
 
-/// The first effect of a potion, as its id.
-pub fn potion_effect(potion: &str) -> Option<String> {
-    call(|_, o| (o.potion_effect)(potion)).flatten().map(|e| format!("minecraft:{e}"))
+/// The effects of a potion, as their ids.
+pub fn potion_effects(potion: &str) -> Vec<String> {
+    call(|_, o| (o.potion_effects)(potion)).unwrap_or_default().into_iter().map(|e| format!("minecraft:{e}")).collect()
+}
+
+/// `mc.player.resetOnlyAttackStrengthTicker()`.
+pub fn reset_attack_strength() {
+    call(|g, o| (o.reset_attack_strength)(g));
 }
 
 /// `mc.player.setDeltaMovement`.
@@ -182,6 +209,11 @@ pub fn set_velocity(v: [f64; 3]) {
 /// `mc.level.setBlock(pos, Blocks.AIR.defaultBlockState(), 0)`, on this client alone.
 pub fn clear_block(pos: [i32; 3]) {
     call(|g, o| (o.clear_block)(g, pos));
+}
+
+/// `mc.level.setBlockAndUpdate(pos, state)`, on this client alone.
+pub fn set_block(pos: [i32; 3], state: mod_api::BlockState) {
+    call(|g, o| (o.set_block)(g, pos, state));
 }
 
 /// `mc.gameMode.isDestroying()`.
@@ -217,6 +249,21 @@ pub fn send_attack(id: u32) {
 /// `ServerboundPunchPacket.INSTANCE` alone.
 pub fn send_punch() {
     call(|g, o| (o.send_punch)(g));
+}
+
+/// `ServerboundSelectTradePacket`.
+pub fn select_trade(index: i32) {
+    call(|g, o| (o.select_trade)(g, index));
+}
+
+/// A click packet with no change of the menu on this side; it says that `from`'s stack is carried after it.
+pub fn send_click(slot: i16, button: i8, input: i32, from: i16) {
+    call(|g, o| (o.send_click)(g, slot, button, input, from));
+}
+
+/// `ServerboundClientTickEndPacket.INSTANCE` alone.
+pub fn send_tick_end() {
+    call(|g, o| (o.send_tick_end)(g));
 }
 
 /// `new ServerboundSetCarriedItemPacket(slot)` alone.
@@ -296,6 +343,10 @@ pub fn attack_key() -> bool {
     call(|g, o| (o.attack_key)(g)).unwrap_or(false)
 }
 
+pub(crate) fn own_pose() -> Option<crate::mobs::Pose> {
+    call(|g, o| (o.own_pose)(g)).flatten()
+}
+
 pub(crate) fn mob(id: u32) -> Option<crate::mobs::Mob> {
     call(|g, o| (o.mob)(g, id)).flatten()
 }
@@ -333,6 +384,7 @@ pub enum Received<'a> {
     Removed(&'a [u32]),
     Attribute { id: u32, attribute: i32, value: f64 },
     LivingFlags { id: u32, flags: i8 },
+    Damaged(u32),
     Time,
     /// `ClientboundPlayerCombatKillPacket`
     CombatKill(u32),
@@ -342,6 +394,9 @@ pub enum Received<'a> {
 pub fn received(host: &mut dyn ClientHost, packet: Received<'_>) {
     match packet {
         Received::EntityEvent { id, event } => {
+            for f in crate::listeners::all().iter().filter_map(|l| l.entity_event) {
+                f(&mut *host, id, event);
+            }
             crate::modules::each_active(|m, b| b.entity_event(m, &mut *host, id, event));
         }
         Received::Added(id) => ADDED.with_borrow_mut(|a| a.push(id)),
@@ -353,6 +408,7 @@ pub fn received(host: &mut dyn ClientHost, packet: Received<'_>) {
         }
         Received::Attribute { id, attribute, value } => crate::mobs::set_attribute(id, attribute, value),
         Received::LivingFlags { id, flags } => crate::mobs::living_flags(id, flags),
+        Received::Damaged(id) => crate::mobs::note_damage(id),
         Received::Time => crate::tick_rate::time_packet(),
         Received::CombatKill(id) => {
             if host.local_player().is_some_and(|p| p.entity().id() == id) {

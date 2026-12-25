@@ -17,11 +17,11 @@ use std::rc::Rc;
 /// `ESPBlockData`.
 #[derive(Clone, PartialEq)]
 pub struct EspData {
-    shape: ShapeMode,
-    line: Color,
-    side: Color,
-    tracer: bool,
-    tracer_color: Color,
+    pub shape: ShapeMode,
+    pub line: Color,
+    pub side: Color,
+    pub tracer: bool,
+    pub tracer_color: Color,
     changed: bool,
 }
 
@@ -39,7 +39,11 @@ impl Default for EspData {
 }
 
 impl EspData {
-    fn to_tag(&self) -> Compound {
+    pub fn new(shape: ShapeMode, line: Color, side: Color, tracer: bool, tracer_color: Color) -> Self {
+        EspData { shape, line, side, tracer, tracer_color, changed: false }
+    }
+
+    pub fn to_tag(&self) -> Compound {
         let mut t = Compound::new();
         t.put_str("shapeMode", match self.shape {
             ShapeMode::Lines => "Lines",
@@ -54,7 +58,7 @@ impl EspData {
         t
     }
 
-    fn from_tag(t: &Compound) -> Self {
+    pub fn from_tag(t: &Compound) -> Self {
         if !t.contains("shapeMode") {
             return EspData::default();
         }

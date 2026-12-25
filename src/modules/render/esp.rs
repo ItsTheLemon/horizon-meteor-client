@@ -54,6 +54,8 @@ pub struct Key {
     pub rgb: u32,
     /// The game's own outline of the entity.
     pub vanilla: Option<u32>,
+    /// ESP itself wants the vertices.
+    esp: bool,
 }
 const KEY: u32 = 0x5E_0000;
 
@@ -76,6 +78,8 @@ thread_local! {
     pub static SEEN: Cell<bool> = const { Cell::new(false) };
     /// The same for the mob whose name is asked for (`mixin/render/named_mob.rs`).
     pub static NAMED: Cell<bool> = const { Cell::new(false) };
+    /// The entities whose faces other modules draw ([`set_wired`]).
+    static WIRED: RefCell<HashMap<&'static str, HashSet<u32>>> = RefCell::default();
     /// Wireframe: the entities' faces in the world.
     static FACES: RefCell<HashMap<u32, Vec<[[f64; 3]; 4]>>> = RefCell::default();
 }
@@ -87,14 +91,50 @@ fn mode() -> Option<Mode> {
     SHARED.with(|s| s.get().map(|s| s.mode.get()))
 }
 
+/// `WireframeEntityRenderer.render` for another module: from the next frame on [`wire_faces`] has these entities.
+/// The module passes its `entity_outline` on to [`wire`].
+pub fn set_wired(module: &'static str, ids: HashSet<u32>) {
+    WIRED.with_borrow_mut(|w| {
+        if ids.is_empty() {
+            w.remove(module);
+        } else {
+            w.insert(module, ids);
+        }
+    });
+}
+
+fn wired(id: u32) -> bool {
+    WIRED.with_borrow(|w| w.values().any(|ids| ids.contains(&id)))
+}
+
+pub fn wire(id: u32, outline: &mut Option<u32>) {
+    if wired(id) && super::chams::wants_cpu_models() && outline.and_then(key).is_none() {
+        mark_key(Key { id, rgb: 0, vanilla: *outline, esp: false }, outline);
+    }
+}
+
+/// The entity's faces in the world this frame.
+pub fn wire_faces(id: u32) -> Vec<[[f64; 3]; 4]> {
+    FACES.with_borrow(|f| f.get(&id).cloned().unwrap_or_default())
+}
+
+fn mark_key(key: Key, outline: &mut Option<u32>) {
+    KEYS.with_borrow_mut(|k| {
+        if k.len() <= 0xFFFF {
+            k.push(key);
+            *outline = Some(KEY | (k.len() as u32 - 1));
+        }
+    });
+}
+
 /// The entities' vertices are wanted: they must be posed on the processor.
 pub fn wants_vertices() -> bool {
-    matches!(mode(), Some(Mode::Shader | Mode::Wireframe))
+    matches!(mode(), Some(Mode::Shader | Mode::Wireframe)) || WIRED.with_borrow(|w| !w.is_empty())
 }
 
 /// `forceRender`: no culling (Wireframe takes every entity of the level itself).
 pub fn force_render() -> bool {
-    matches!(mode(), Some(Mode::Shader | Mode::Glow | Mode::Wireframe))
+    matches!(mode(), Some(Mode::Shader | Mode::Glow | Mode::Wireframe)) || WIRED.with_borrow(|w| !w.is_empty())
 }
 
 /// `isInvisibleTo`: an entity that ESP shows is seen.
@@ -136,14 +176,17 @@ pub fn key(rgb: u32) -> Option<Key> {
 /// An entity's vertices, camera-relative, four to a face; `model` says whether a face is from a model and
 /// not an item or a block.
 pub fn collect(key: Key, camera: [f64; 3], points: impl Iterator<Item = Point>, model: impl Fn(&[Point]) -> bool) {
-    if mode() != Some(Mode::Wireframe) {
+    let points: Vec<Point> = points.collect();
+    let mode = mode();
+    if key.esp && mode != Some(Mode::Wireframe) {
         if let Some(o) = ENTITIES.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
-            o.points.extend(points);
+            o.points.extend(&points);
         }
+    }
+    if !(key.esp && mode == Some(Mode::Wireframe)) && !wired(key.id) {
         return;
     }
     // `WireframeEntityRenderer`: `submitModel` and custom geometry, no items and no block models
-    let points: Vec<Point> = points.collect();
     FACES.with_borrow_mut(|f| {
         let at = |p: &Point| std::array::from_fn(|i| camera[i] + f64::from(f32::from_bits(p[i])));
         let faces = points.chunks_exact(4).filter(|q| model(q)).map(|q| std::array::from_fn(|i| at(&q[i])));
@@ -400,12 +443,11 @@ impl Behaviour for Esp {
         if mode == Mode::Glow {
             *outline = Some(rgb);
         } else if super::chams::wants_cpu_models() {
-            KEYS.with_borrow_mut(|k| {
-                if k.len() <= 0xFFFF {
-                    k.push(Key { id, rgb, vanilla: *outline });
-                    *outline = Some(KEY | (k.len() as u32 - 1));
-                }
-            });
+            let vanilla = match outline.and_then(key) {
+                Some(other) => other.vanilla,
+                None => *outline,
+            };
+            mark_key(Key { id, rgb, vanilla, esp: true }, outline);
         }
     }
 

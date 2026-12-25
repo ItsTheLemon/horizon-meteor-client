@@ -47,41 +47,46 @@ impl Raycast {
 
     /// `BlockGetter.traverseBlocks`: anything between the two points.
     fn blocked(&self, host: &dyn ClientHost, level: LevelRef, from: P, to: P) -> bool {
-        if from == to {
-            return false;
-        }
-        let lerp = |a: f64, b: f64| a + -1.0e-7 * (b - a);
-        let end: P = std::array::from_fn(|i| lerp(to[i], from[i]));
-        let start: P = std::array::from_fn(|i| lerp(from[i], to[i]));
-        let mut at = start.map(|c| c.floor() as i32);
-        if self.hits(host, level, from, to, at) {
-            return true;
-        }
-        let d: P = std::array::from_fn(|i| end[i] - start[i]);
-        let sign = d.map(|c| if c == 0.0 { 0 } else if c > 0.0 { 1 } else { -1 });
-        let step: P = std::array::from_fn(|i| if sign[i] == 0 { f64::MAX } else { f64::from(sign[i]) / d[i] });
-        let frac = start.map(|c| c - c.floor());
-        let mut t: P = std::array::from_fn(|i| step[i] * if sign[i] > 0 { 1.0 - frac[i] } else { frac[i] });
-        while t[0] <= 1.0 || t[1] <= 1.0 || t[2] <= 1.0 {
-            let axis = if t[0] < t[1] {
-                if t[0] < t[2] { 0 } else { 2 }
-            } else if t[1] < t[2] {
-                1
-            } else {
-                2
-            };
-            at[axis] += sign[axis];
-            t[axis] += step[axis];
-            if self.hits(host, level, from, to, at) {
-                return true;
-            }
-        }
-        false
+        traverse(from, to, |at| self.hits(host, level, from, to, at))
     }
 }
 
+/// `BlockGetter.traverseBlocks`: whether `hits` says yes to a block on the way.
+pub fn traverse(from: P, to: P, mut hits: impl FnMut([i32; 3]) -> bool) -> bool {
+    if from == to {
+        return false;
+    }
+    let lerp = |a: f64, b: f64| a + -1.0e-7 * (b - a);
+    let end: P = std::array::from_fn(|i| lerp(to[i], from[i]));
+    let start: P = std::array::from_fn(|i| lerp(from[i], to[i]));
+    let mut at = start.map(|c| c.floor() as i32);
+    if hits(at) {
+        return true;
+    }
+    let d: P = std::array::from_fn(|i| end[i] - start[i]);
+    let sign = d.map(|c| if c == 0.0 { 0 } else if c > 0.0 { 1 } else { -1 });
+    let step: P = std::array::from_fn(|i| if sign[i] == 0 { f64::MAX } else { f64::from(sign[i]) / d[i] });
+    let frac = start.map(|c| c - c.floor());
+    let mut t: P = std::array::from_fn(|i| step[i] * if sign[i] > 0 { 1.0 - frac[i] } else { frac[i] });
+    while t[0] <= 1.0 || t[1] <= 1.0 || t[2] <= 1.0 {
+        let axis = if t[0] < t[1] {
+            if t[0] < t[2] { 0 } else { 2 }
+        } else if t[1] < t[2] {
+            1
+        } else {
+            2
+        };
+        at[axis] += sign[axis];
+        t[axis] += step[axis];
+        if hits(at) {
+            return true;
+        }
+    }
+    false
+}
+
 /// `VoxelShape.clip(start, end, pos) != null`.
-fn clip(boxes: &[[f64; 6]], start: P, end: P, pos: [i32; 3]) -> bool {
+pub fn clip(boxes: &[[f64; 6]], start: P, end: P, pos: [i32; 3]) -> bool {
     let d: P = std::array::from_fn(|i| end[i] - start[i]);
     if boxes.is_empty() || d.iter().map(|c| c * c).sum::<f64>() < 1.0e-7 {
         return false;
@@ -295,7 +300,7 @@ fn text(t: &Tag) -> Option<String> {
 fn number(t: &Tag) -> Option<f64> {
     Some(match t {
         Tag::Double(v) => f64::from_bits(*v),
-        Tag::Float(v) => f64::from(*v),
+        Tag::Float(v) => f64::from(f32::from_bits(*v)),
         Tag::Int(v) => f64::from(*v),
         Tag::Long(v) => *v as f64,
         Tag::Short(v) => f64::from(*v),

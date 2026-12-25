@@ -43,6 +43,22 @@ pub fn register_all() {
     misc::register();
 }
 
+/// The modules of another mod: `register` calls [`add`] for each, from that mod's `client_setup`. Meteor's
+/// comes first and has read `modules.nbt` by then, so what the file says of the new ones is applied here.
+pub fn add_from_mod(host: &mut dyn ClientHost, register: impl FnOnce()) {
+    let before = ALL.with_borrow(Vec::len);
+    register();
+    let loaded = LOADED.with_borrow(Clone::clone);
+    for m in all().split_off(before) {
+        m.settings.reset();
+        let Some(e) = loaded.iter().find(|e| m.info.name.eq_ignore_ascii_case(e.str_or("name", ""))) else { continue };
+        m.from_tag(e);
+        if e.bool_or("active", false) != m.is_active() {
+            toggle(&m, host);
+        }
+    }
+}
+
 pub fn all() -> Vec<Rc<Module>> {
     ALL.with_borrow(Clone::clone)
 }
@@ -101,6 +117,7 @@ pub fn each_active(mut f: impl FnMut(&Module, &mut dyn Behaviour)) {
 
 /// `TickEvent.Pre`, in the order of the handlers' priorities.
 pub(crate) fn tick_pre(host: &mut dyn ClientHost) {
+    crate::listeners::all().iter().filter_map(|l| l.tick_pre).for_each(|f| f(host));
     let mut order: Vec<(i32, Rc<Module>)> = Vec::new();
     for m in active() {
         if let Ok(b) = m.behaviour.try_borrow() {
@@ -379,6 +396,13 @@ pub fn interact_item(host: &dyn ClientHost, offhand: bool) -> bool {
     let mut done = false;
     each_active(|m, b| done = done || b.interact_item(m, host, offhand));
     done
+}
+
+/// `DropItemsEvent`; true cancels it.
+pub fn drop_item(host: &dyn ClientHost, stack: &mod_api::ItemStack) -> bool {
+    let mut keep = false;
+    each_active(|m, b| keep = keep || b.drop_item(m, host, stack));
+    keep
 }
 
 /// `DoItemUseEvent`.

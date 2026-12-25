@@ -1,6 +1,6 @@
 id = "meteor_client"
 name = "Meteor Client"
-version = "26.3.55-26.3-horizon.2"
+version = "26.3.55-26.3-horizon.3"
 authors = ["MineGame159, squidoodly, seasnail (original)", "ItsTheLemon (Horizon port)"]
 license = "GPL-3.0"
 api = "0.2"
@@ -1029,7 +1029,7 @@ target = "horizon_client::game::remote::menus::Game<'_>::remote_creative_throw_b
 kind = "HEAD"
 cancellable = true
 helper = "src/mixin/misc/drop_creative.rs"
-bindings = [{ name = "thrown", ty = "&ItemStack", value = "&thrown" }]
+bindings = [{ name = "game", ty = "&Game<'_>", value = "&*self" }, { name = "thrown", ty = "&ItemStack", value = "&thrown" }]
 
 [[native.mixin]]
 id = "keep_pot"

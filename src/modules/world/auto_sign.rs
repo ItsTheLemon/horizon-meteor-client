@@ -32,7 +32,7 @@ impl AutoSign {
 }
 
 /// `ServerboundSignUpdatePacket`: position, four lines, the side.
-fn sign_update(pos: [i32; 3], lines: &[String; 4], front: bool) -> Vec<u8> {
+pub fn sign_update(pos: [i32; 3], lines: &[String; 4], front: bool) -> Vec<u8> {
     let packed = ((i64::from(pos[0]) & 0x3FF_FFFF) << 38) | ((i64::from(pos[2]) & 0x3FF_FFFF) << 12) | (i64::from(pos[1]) & 0xFFF);
     let mut body = packed.to_be_bytes().to_vec();
     for line in lines {

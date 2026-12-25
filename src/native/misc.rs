@@ -113,6 +113,16 @@ pub static OPS: Ops = Ops {
         let lang = misc_game(g).remote.as_ref().map(|r| r.lang.clone()).unwrap_or_default();
         plain(tag, &lang)
     },
+    to_snbt: horizon_client::snbt::to_snbt,
+    parse_snbt: |text| {
+        let (tag, end) = horizon_core::nbt::parse_snbt(text).ok()?;
+        text.get(end..)?.trim().is_empty().then_some(tag)
+    },
+    nbt_path: |path, tag| {
+        let path = horizon_client_core::nbt_path::NbtPath::parse(path).map_err(|e| (e.key, e.args, e.cursor))?;
+        Ok(path.get(tag).unwrap_or_default())
+    },
+    component_ids: || &horizon_assets::item_model::DATA_COMPONENT_TYPES,
 };
 
 fn misc_server_state(game: *mut ()) -> mod_meteor_client::client::ServerState {
@@ -722,4 +732,10 @@ pub fn leaves(game: &Game<'_>, packet: &S) -> bool {
             true
         }
     }
+}
+
+/// `DropItemsEvent` for the modules that look at the whole stack.
+pub(crate) fn misc_keeps(game: &Game<'_>, stack: &ItemStack) -> bool {
+    use crate::game::api_values::TryIntoApi;
+    stack.try_into_api().is_ok_and(|s| mod_meteor_client::modules::drop_item(game, &s))
 }

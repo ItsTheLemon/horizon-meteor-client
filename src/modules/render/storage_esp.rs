@@ -92,7 +92,7 @@ fn other_half(host: &dyn ClientHost, pos: [i32; 3]) -> Option<([i32; 3], i32)> {
 }
 
 /// `Utils.blockEntities()`: those of every loaded chunk.
-fn block_entities(host: &dyn ClientHost) -> Vec<([i32; 3], String)> {
+pub fn block_entities(host: &dyn ClientHost) -> Vec<([i32; 3], String)> {
     let Some(level) = host.client_session().client_level() else { return Vec::new() };
     let Some((min_y, height)) = level.height(host) else { return Vec::new() };
     // the query takes at most 64 chunks at a time

@@ -14,12 +14,14 @@ A port of the Fabric mod [Meteor Client](https://github.com/MeteorDevelopment/me
 
 | Minecraft | Made for | Release | File |
 | --- | --- | --- | --- |
-| **26.4.1** | Horizon Nightly 2026-12-24 (`ee172b7`) | [26.3.55-horizon.2](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-horizon.2) | [meteor_client-26.3.55-horizon.2.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-horizon.2/meteor_client-26.3.55-horizon.2.hmod) |
-| **26.3** | Horizon Nightly 2026-12-20 (`c666da0`) | [26.3.55-26.3-horizon.2](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-26.3-horizon.2) | [meteor_client-26.3.55-26.3-horizon.2.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-26.3-horizon.2/meteor_client-26.3.55-26.3-horizon.2.hmod) |
+| **26.4.1** | Horizon Nightly 2026-12-24 (`ee172b7`) | [26.3.55-horizon.3](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-horizon.3) | [meteor_client-26.3.55-horizon.3.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-horizon.3/meteor_client-26.3.55-horizon.3.hmod) |
+| **26.3** | Horizon Nightly 2026-12-20 (`c666da0`) | [26.3.55-26.3-horizon.3](https://github.com/ItsTheLemon/horizon-meteor-client/releases/tag/v26.3.55-26.3-horizon.3) | [meteor_client-26.3.55-26.3-horizon.3.hmod](https://github.com/ItsTheLemon/horizon-meteor-client/releases/download/v26.3.55-26.3-horizon.3/meteor_client-26.3.55-26.3-horizon.3.hmod) |
 
 Pick the file for the Horizon build you play on. Each file works only on the build it names.
 
 **About the 26.3 file:** Horizon's launcher builds native mods only for the newest Nightlies, which are all Minecraft 26.4.1 (checked on 24 December 2026). The 26.3 file is for people who run their own developer build of Nightly 2026-12-20. With the normal launcher, take the 26.4.1 file.
+
+**New: addons.** From version horizon.3 on, other mods can add modules to this client. The first one is [Meteor Addons for Horizon](https://github.com/ItsTheLemon/horizon-meteor-addons): 35 modules for mace fighting, crystal PvP and everyday tools, from eight well-known Meteor addons. Older versions can't load it.
 
 ## About
 
@@ -37,6 +39,7 @@ You press one key and get a window with every module, sorted into six columns. L
 - **World modules.** Bigger jobs in the world. *Nuker* and *Vein Miner* break blocks, *Highway Builder* builds highways, *Spawn Proofer* covers dark spots, *Auto Breed*, *Auto Shearer* and *Auto Smelter* do farm work, *Stash Finder* notes chunks with many chests, and *Timer* changes the game speed on your side.
 - **Misc modules.** *Better Chat* adds timestamps, player heads and a longer history. *Auto Reconnect* joins again after a disconnect, *Notifier* tells you about events, *Inventory Tweaks* helps with sorting, *Notebot* plays songs on note blocks, and *Discord Presence* shows what you play.
 - **HUD you can arrange.** Text, armor, inventory, map, compass, potion timers, player radar and more, 15 kinds of element in all. You drag them around in an editor. Text elements can show live values such as position, speed, ping or FPS.
+- **Addons.** Another Horizon mod can add its own modules, menu tabs and HUD elements. [Meteor Addons for Horizon](https://github.com/ItsTheLemon/horizon-meteor-addons) does that.
 - **Commands.** Type a command in chat with `.` in front of it. You can switch modules, change settings, set waypoints, look into another player's armor and more. `.commands` lists them all.
 - **Profiles, macros and friends.** Save sets of modules, HUD and waypoints as profiles, and load one when you join a certain server. Macros send chat lines or commands with one key. Friends get their own color, and combat modules can leave them alone.
 - **Proxies.** Add a SOCKS proxy and switch it on in the multiplayer screen. All server connections and server list pings then go through it. If the proxy fails, the connection fails too. It never falls back to a direct one.
@@ -215,7 +218,7 @@ Taken in game with this port, on Minecraft 26.4.1.
 - The Accounts screen is there, but you cannot sign in to another account with it. Use the Horizon launcher for that.
 - Baritone is not included. *Excavator* and *Infinity Miner* are missing without it, and so is the smart mode of *Auto Walk*.
 - The Tw Cen MT and Pixelation fonts are not included, because their licences do not allow it. You can still pick them if they are installed on your computer.
-- Meteor addons for Fabric do not work.
+- Meteor addons for Fabric do not work. An addon has to be written for Horizon, like [Meteor Addons for Horizon](https://github.com/ItsTheLemon/horizon-meteor-addons).
 
 ## Multiplayer
 
@@ -224,10 +227,13 @@ This is a utility client. Most servers forbid it and can ban you for it. Use it 
 ## Questions
 
 **What has been tried in game?**  
-The menu and a module's settings, *Esp*, *Tracers*, *Nametags*, *Storage Esp*, *Xray*, *Fullbright*, *Better Chat* and *Name Protect* in chat, the HUD, key binds, a few commands, and that settings are saved. All of it in singleplayer.
+The menu and a module's settings, *Esp*, *Tracers*, *Nametags*, *Storage Esp*, *Xray*, *Fullbright*, *Better Chat* and *Name Protect* in chat, the HUD, key binds, a few commands, and that settings are saved, all in singleplayer. On a local server: joining, commands, *Esp* and *Packet Logger*'s settings window.
 
 **What has not been tried yet?**  
-Most other modules on this Horizon version, among them nearly all of Combat, Movement, Player and World. Nothing was tried on a server, including proxies, *Auto Reconnect* and *Server Spoof*. The player list changes of *Better Tab* were not seen either. Please open an issue if something does not work.
+Most other modules on this Horizon version, among them nearly all of Combat, Movement, Player and World. Nothing was tried on a public server. Proxies, *Auto Reconnect* and *Server Spoof* were not tried at all. The player list changes of *Better Tab* were not seen either. Please open an issue if something does not work.
+
+**Can I use Meteor addons?**  
+Not the ones for Fabric. Addons written for Horizon work from version horizon.3 on. Get the ones that exist [here](https://github.com/ItsTheLemon/horizon-meteor-addons).
 
 **Can I get banned for using this?**  
 Yes. Many servers do not allow clients like this one, and some modules are easy for them to detect. Use it in your own worlds and on servers that allow it.
